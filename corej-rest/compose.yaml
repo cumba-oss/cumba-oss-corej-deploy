@@ -1,0 +1,56 @@
+# The coreJ validation service alone: the REST API and its Swagger UI, no SPA (README.md here).
+#
+#   cp .env.example .env        # then set the tag (and anything else) in .env
+#   docker compose up -d        # Podman: podman-compose up -d
+#   curl -fsS http://127.0.0.1:8080/api/info
+#
+# Plain HTTP, published on the LOOPBACK only: to serve other machines, put a TLS-terminating
+# reverse proxy in front of the port (../README.md, "TLS and a reverse proxy").
+
+name: corej-rest
+
+services:
+  corej-rest:
+    # No default tag: a missing .env fails here, loudly, instead of pulling something unasked.
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-rest:${COREJ_REST_TAG:?set COREJ_REST_TAG in .env (cp .env.example .env)}
+    init: true
+    environment:
+      SERVER_PORT: "8080"
+      # The global run queue: runs beyond this wait as PENDING.
+      COREJ_RUNS_MAXPARALLEL: "${COREJ_RUNS_MAXPARALLEL:-2}"
+      # The metadata store FILE (the image's default), inside the data directory below.
+      # Nothing creates it unless COREJ_CACHESEED_ENABLED=true: the service then seeds it once at
+      # start-up, beside the file, and moves it over atomically. Without a store every
+      # library-dependent rule SKIPs, loudly and by name.
+      CDISC_METADATA_STORE: /app/data/metadata-cache.zip
+      COREJ_CACHESEED_ENABLED: "${COREJ_CACHESEED_ENABLED:-false}"
+      # true + CDISC_API_KEY: seed from the live CDISC Library instead of the published pickles.
+      COREJ_CACHESEED_FROMAPI: "${COREJ_CACHESEED_FROMAPI:-false}"
+      # The folder of CDISC codetable mapping files, read by the start-up seed only (README.md).
+      COREJ_CACHESEED_CODETABLESDIR: "${COREJ_CACHESEED_CODETABLESDIR:-}"
+      # Upload cap. The corej-web stack's nginx is fixed at 512m: raise both together there.
+      SPRING_SERVLET_MULTIPART_MAXFILESIZE: "${COREJ_MAX_UPLOAD:-512MB}"
+      SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE: "${COREJ_MAX_UPLOAD:-512MB}"
+      # Seeding from the live CDISC Library only; no validation run reads it.
+      CDISC_API_KEY: "${CDISC_API_KEY:-}"
+      # Extra JVM options, e.g. -Xmx2g.
+      JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:-}"
+    volumes:
+      # A DIRECTORY, never a single-file bind: the store, its start-up seed (staged beside the
+      # store), sessions, reports, the rule corpora and dictionaries all live under /app/data.
+      # Default: the named volume below (it inherits the image's uid 1000, no chown). For a
+      # host directory set COREJ_DATA=./corej-data, owned by uid 1000 (README.md).
+      - ${COREJ_DATA:-corej-data}:/app/data
+    ports:
+      # the loopback only: plain HTTP never leaves this machine
+      - "127.0.0.1:${COREJ_HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/info"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  corej-data:

@@ -1,0 +1,11 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static {$SMOKE_TRUSTED}
+	}
+}
+https://{$SMOKE_API_HOST}:8443 {
+	tls /certs/{$SMOKE_API_HOST}.crt /certs/{$SMOKE_API_HOST}.key
+	reverse_proxy {$SMOKE_API_UPSTREAM}
+}

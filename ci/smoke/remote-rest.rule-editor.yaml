@@ -1,0 +1,46 @@
+# CI only (ci/smoke.sh): the REST host of rule-editor/compose.remote-rest.yaml - the REST app on
+# its own network behind TLS proxy B, a STOCK Caddy that routes by Host: a named site for
+# ${SMOKE_API_HOST} and nothing else, whose only non-default line is trusted_proxies naming the
+# web container's network (the README's snippet). B is on the web network too, under the DNS
+# name the web container's API_UPSTREAM_URL names. An unknown Host gets Caddy's empty 200, never
+# the API: the planted control (Host $http_host) must fail here.
+services:
+  rule-editor-rest:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-rule-editor-rest:${COREJ_RULE_EDITOR_REST_TAG:?}
+    environment:
+      EDITOR_REPOSITORY_URL: https://github.com/cumba-oss/cumba-oss-corej-rules.git
+      EDITOR_FORGE_TYPE: github
+      EDITOR_FORGE_API_URL: https://api.github.com
+      EDITOR_WORKSPACE_ROOT: /var/lib/rule-editor/workspaces
+      EDITOR_STORE_SEED_TYPE: NONE
+      # B's network and the web container's (W and the web host's gateway G).
+      EDITOR_TRUSTED_PROXIES: ${SMOKE_REST_SUBNET:?},${WEB_SUBNET:?}
+    networks:
+      - rest
+  api-proxy:
+    image: caddy:2.11.8-alpine
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.api", "--adapter", "caddyfile"]
+    environment:
+      SMOKE_API_HOST: ${SMOKE_API_HOST:?}
+      SMOKE_API_UPSTREAM: rule-editor-rest:8081
+      SMOKE_TRUSTED: ${WEB_SUBNET:?}
+    volumes:
+      - ${SMOKE_DIR:?}/Caddyfile.api:/etc/caddy/Caddyfile.api:ro
+      - ${SMOKE_CERTS:?}:/certs:ro
+    networks:
+      rest: {}
+      web:
+        aliases:
+          - ${SMOKE_API_HOST:?}
+    depends_on:
+      - rule-editor-rest
+  rule-editor-web:
+    # nginx resolves the upstream once, at start: B must exist first
+    depends_on:
+      - api-proxy
+
+networks:
+  rest:
+    ipam:
+      config:
+        - subnet: ${SMOKE_REST_SUBNET:?}

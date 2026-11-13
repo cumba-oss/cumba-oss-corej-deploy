@@ -1,0 +1,145 @@
+# rule-editor — the coreJ rule editor
+
+The rule editor's browser UI (`docker.io/p300/corej-rule-editor-web`, nginx serving the SPA) in
+front of its REST app (`docker.io/p300/corej-rule-editor-rest`). nginx proxies `/api`,
+`/v3/api-docs` and `/swagger-ui*` to the REST app, so the browser sees one origin: the session
+cookie and the CSRF token need no cross-site handling. One instance edits **one** git repository
+of rules on **one** forge; every user logs in with a personal access token of that forge.
+
+```bash
+cp .env.example .env          # set both tags, then the repository and forge (below)
+docker compose up -d
+docker compose logs -f rule-editor-rest      # "Started RuleEditorApplication"
+```
+
+Open <http://127.0.0.1:8080/>.
+
+⚠ **The session cookie is `Secure`** — the forge token lives in the session. Browsers send it to
+`http://localhost`, so a trial on the same machine works as it is. To serve other machines, put a
+TLS-terminating reverse proxy in front of the port ([`../README.md`](../README.md), "TLS and a
+reverse proxy"); plain HTTP to anything but localhost is not supported. `COOKIE_SECURE=false` is
+a trial opt-out for a throw-away instance only, never with real tokens.
+
+## Settings (`.env`)
+
+| variable                                                                              | default                                                  | meaning                                                             |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
+| `COREJ_RULE_EDITOR_REST_TAG`, `COREJ_RULE_EDITOR_WEB_TAG`                             | — (required)                                             | the two image tags (`compose.remote-rest.yaml`: the web one)        |
+| `COREJ_REGISTRY`                                                                      | `docker.io`                                              | the registry                                                        |
+| `WEB_PORT`                                                                            | `8080`                                                   | the published nginx port, on `127.0.0.1` only                       |
+| `BRAND`                                                                               | `neutral`                                                | the look (`p300` ships too)                                         |
+| `EDITOR_REPOSITORY_URL`                                                               | `https://github.com/cumba-oss/cumba-oss-corej-rules.git` | the rule repository this instance edits                             |
+| `EDITOR_FORGE_TYPE`, `EDITOR_FORGE_API_URL`                                           | `github`, `https://api.github.com`                       | the forge hosting it (`gitea` with its `…/api/v1` too)              |
+| `EDITOR_STORE_SEED_TYPE`                                                              | `GITHUB_PKL`                                             | how the metadata store is seeded on the first start (`API`, `NONE`) |
+| `EDITOR_STORE_SEED_PKL_TAG`, `EDITOR_STORE_SEED_API_KEY`                              | `v0.17.1`, empty                                         | the pickle tag; the CDISC Library API key for `API`                 |
+| `JAVA_OPTS`, `EDITOR_RUN_MAX_HEAP`, `EDITOR_RUN_MAX_CONCURRENT`, `EDITOR_RUN_TIMEOUT` | `-Xmx1g`, `1g`, `2`, `PT60S`                             | memory: the API JVM, and each run's own child JVM                   |
+| `COOKIE_SECURE`                                                                       | `true`                                                   | see the warning above                                               |
+| `EDITOR_SUBNET`, `EDITOR_TRUSTED_PROXIES`                                             | `172.28.40.0/24` both                                    | the compose network and the trust list — change them together       |
+
+The metadata store (CDISC Library content for analysis, completion and runs) is seeded by the
+REST app itself on the first start, in the background; the editor works meanwhile and says so.
+
+## nginx must be trusted — in every shape
+
+nginx sends the REST app's own name as `Host` (`rule-editor-rest:8081`, so that a proxy in front
+of a remote REST app finds the API's site) and the browser's scheme and host, port included, in
+`X-Forwarded-Proto` / `X-Forwarded-Host`. The REST app believes those only from a peer in
+`EDITOR_TRUSTED_PROXIES`, and its CORS check compares them with the browser's `Origin`: an
+untrusted nginx makes every login answer `403 Invalid CORS request` — plain `http://localhost`
+included. `compose.yaml` trusts exactly its pinned network, where nginx lives. A client inside a
+trusted block cannot be told from a proxy, so never trust a wider range.
+
+## The REST app on another host — `compose.remote-rest.yaml`
+
+```text
+browser C ──https──▶ TLS proxy A ──▶ rule-editor-web ──https──▶ TLS proxy B ──▶ rule-editor-rest
+                     (web host)      (nginx, web host)          (REST host)     (REST host)
+```
+
+### On the REST host
+
+1. Run the REST app with its port on the loopback, for B only — e.g. `compose.yaml` with a
+   `compose.override.yaml` beside it, started as `docker compose up -d rule-editor-rest`:
+
+   ```yaml
+   services:
+     rule-editor-rest:
+       ports:
+         - "127.0.0.1:8081:8081"
+       environment:
+         # B's network (the REST host's Docker gateway is inside the pinned subnet), the web
+         # host's address as B sees it, and the web host's Docker network (WEB_SUBNET there):
+         EDITOR_TRUSTED_PROXIES: "172.28.40.0/24,203.0.113.10/32,172.28.41.0/24"
+   ```
+
+2. Put a TLS-terminating proxy (B) in front of `127.0.0.1:8081`, serving the API as an ordinary
+   **named site** under a DNS name its certificate carries, e.g. `editor-api.example.com`. Allow
+   it from the web host only. B must pass the web nginx's `X-Forwarded-Proto` / `-Host` / `-Port`
+   on **unchanged** and accept them from the web host only — they carry the browser's origin,
+   which the CORS check compares. (The rule "overwrite the scheme, drop a client's forwarded host"
+   is a one-hop rule: here B's client is the web nginx, which already applied it on the browser's
+   side.)
+
+   - **Caddy** — name the web host in `trusted_proxies`; otherwise Caddy replaces
+     `X-Forwarded-Host` with the incoming `Host` (the API's name) and every login answers `403`:
+
+     ```caddyfile
+     {
+         servers {
+             trusted_proxies static 203.0.113.10/32
+         }
+     }
+     editor-api.example.com {
+         reverse_proxy 127.0.0.1:8081
+     }
+     ```
+
+   - **nginx** — no `proxy_set_header X-Forwarded-Host` / `X-Forwarded-Proto` lines of its own
+     (its default passes them on); restrict the site to the web host:
+
+     ```nginx
+     server {
+         listen 443 ssl;
+         server_name editor-api.example.com;
+         allow 203.0.113.10;
+         deny all;
+         location / {
+             proxy_pass http://127.0.0.1:8081;
+             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+             client_max_body_size 4m;
+         }
+     }
+     ```
+
+   - **Traefik** — the entry point's `forwardedHeaders.trustedIPs` names the web host.
+
+3. **`EDITOR_TRUSTED_PROXIES`** must name every hop between the client and the REST app, or every
+   client is keyed as the same address (one shared login and anonymous rate-limit bucket). Each
+   nginx and proxy appends its peer to `X-Forwarded-For`: the REST app receives
+   `X-Forwarded-For: C, G, W` from B, where G is the web host's Docker network gateway (A reaches
+   the web container through it) and W the web host as B sees it. So the list names **B** (here:
+   the REST host's Docker gateway, inside the pinned `172.28.40.0/24`), **W** and **the web host's
+   pinned network** (`WEB_SUBNET`, default `172.28.41.0/24`). ⚠ That private range must not
+   overlap a network of the REST host — change `WEB_SUBNET` on the web host and this list together.
+   Nothing beyond these hops may reach the REST app.
+
+### On the web host
+
+```bash
+cp .env.example .env
+# COREJ_RULE_EDITOR_WEB_TAG=…  and  API_UPSTREAM_URL=https://editor-api.example.com
+# a private CA: cp my-ca.crt ca/  and  API_UPSTREAM_CA_FILE=/etc/cumba/upstream-ca/my-ca.crt
+docker compose -f compose.remote-rest.yaml up -d
+```
+
+and TLS proxy A in front of its port, as for the same-host stack ([`../README.md`](../README.md)).
+
+- nginx sends the upstream's DNS name as SNI **and** as `Host`; use a name the certificate
+  carries, never an IP address. The certificate is always verified (the image's system bundle,
+  or the CA you mounted); a wrong CA or name answers `502` (`upstream SSL certificate verify
+error` in nginx's log).
+- nginx resolves the name once, at start: when the REST host's address changes, restart the
+  container.
+- The container refuses to start on a malformed `API_UPSTREAM_URL` (another scheme, a path —
+  even a trailing `/` —, a query) or an empty `API_UPSTREAM_CA_FILE` (`cumba upstream: …` in its
+  log).

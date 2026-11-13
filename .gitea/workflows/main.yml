@@ -1,0 +1,47 @@
+# Gitea Actions - check every compose stack (`docker compose config`).
+#
+# The INTERNAL counterpart to .github/workflows/ci.yml. Config only: the smoke runs of the
+# stacks need Docker on the runner host, which the Gitea runners are not set up for, so they
+# run on GitHub alone (PLAN-oss-deploy-compose §2.2 - a stated split, not a silent gap).
+#
+# The house job image carries the docker CLI but no compose plugin (measured 2026-11-13 from its
+# build history), so the job fetches a pinned standalone compose binary and checks its sha256.
+# ⛔ The image is named through the registry variable only: no host-name fallback in an OSS file
+# (BLUEPRINT-oss-migration).
+
+name: Config
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+    branches: [main]
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: ${{ vars.DOCKER_REGISTRY_HOSTNAME }}/maven-with-nodejs:3.10-eclipse-temurin-25
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Bump both together: the sha256 is the release's own docker-compose-linux-x86_64.sha256.
+      COMPOSE_VERSION: v2.39.4
+      COMPOSE_SHA256: 7af95166a730b87e172d4fc9aefea8725d3c6c7327d59149267b452114ddb7d4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the compose CLI (pinned, sha256-checked)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/docker-compose" \
+            "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64"
+          echo "${COMPOSE_SHA256}  $RUNNER_TEMP/docker-compose" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/docker-compose"
+          "$RUNNER_TEMP/docker-compose" version
+      # Every compose file with its .env.example, plus the planted controls (ci/config-check.sh).
+      - name: docker compose config
+        run: COMPOSE="$RUNNER_TEMP/docker-compose" ci/config-check.sh

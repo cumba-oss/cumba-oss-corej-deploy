@@ -1,0 +1,65 @@
+# The coreJ validator as two containers: the SPA's nginx in front of the validation service, so
+# the browser sees ONE origin (README.md here).
+#
+#   corej-web   nginx serving the SPA and proxying /api, /v3/api-docs and /swagger-ui* to
+#               corej-rest (API_UPSTREAM_URL, plain HTTP inside the compose network);
+#   corej-rest  the validation service; its data on the corej-data volume. Not published.
+#
+#   cp .env.example .env        # then set both tags in .env
+#   docker compose up -d        # Podman: podman-compose up -d
+#
+# and open http://127.0.0.1:8080/. The REST service on another host: compose.remote-rest.yaml.
+#
+# Plain HTTP, published on the LOOPBACK only: to serve other machines, put a TLS-terminating
+# reverse proxy in front of the port (../README.md, "TLS and a reverse proxy").
+
+name: corej-web
+
+services:
+  corej-rest:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-rest:${COREJ_REST_TAG:?set COREJ_REST_TAG in .env (cp .env.example .env)}
+    init: true
+    environment:
+      SERVER_PORT: "8080"
+      COREJ_RUNS_MAXPARALLEL: "${COREJ_RUNS_MAXPARALLEL:-2}"
+      # The metadata store FILE, inside the data directory; seeded once at start-up only with
+      # COREJ_CACHESEED_ENABLED=true (../corej-rest/README.md explains the store).
+      CDISC_METADATA_STORE: /app/data/metadata-cache.zip
+      COREJ_CACHESEED_ENABLED: "${COREJ_CACHESEED_ENABLED:-false}"
+      COREJ_CACHESEED_FROMAPI: "${COREJ_CACHESEED_FROMAPI:-false}"
+      COREJ_CACHESEED_CODETABLESDIR: "${COREJ_CACHESEED_CODETABLESDIR:-}"
+      # ⚠ Upload cap: keep EQUAL to the web image's nginx (client_max_body_size 512m) - above it
+      # nginx answers 413 first.
+      SPRING_SERVLET_MULTIPART_MAXFILESIZE: "${COREJ_MAX_UPLOAD:-512MB}"
+      SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE: "${COREJ_MAX_UPLOAD:-512MB}"
+      CDISC_API_KEY: "${CDISC_API_KEY:-}"
+      JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:-}"
+    volumes:
+      # A DIRECTORY, never a single-file bind (../corej-rest/compose.yaml).
+      - ${COREJ_DATA:-corej-data}:/app/data
+    # Not published: only nginx talks to it.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/info"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  corej-web:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-web:${COREJ_WEB_TAG:?set COREJ_WEB_TAG in .env (cp .env.example .env)}
+    depends_on:
+      - corej-rest
+    environment:
+      # The compose service above (the image's default is the same).
+      API_UPSTREAM_URL: http://corej-rest:8080
+      # neutral by default, p300 ships too; a brand of your own is mounted at
+      # /usr/share/nginx/html/brands/<name>. An unknown name stops the container, naming the
+      # available ones.
+      BRAND: ${BRAND:-neutral}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  corej-data:

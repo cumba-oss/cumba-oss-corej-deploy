@@ -1,0 +1,85 @@
+# The rule editor as two containers: the SPA's nginx in front of the rule editor's REST app, so
+# the browser sees ONE origin and the session cookie + CSRF need no cross-site handling
+# (README.md here).
+#
+#   rule-editor-web   nginx serving the SPA and proxying /api, /v3/api-docs and /swagger-ui* to
+#                     rule-editor-rest (API_UPSTREAM_URL, plain HTTP inside the network below);
+#   rule-editor-rest  the API, the per-user git workspaces and the metadata store on volumes.
+#
+#   cp .env.example .env        # set both tags, then the repository and forge you edit
+#   docker compose up -d        # Podman: podman-compose up -d
+#
+# and open http://127.0.0.1:8080/. The REST app on another host: compose.remote-rest.yaml.
+#
+# ⚠ HTTPS: the session cookie is Secure (the forge token lives in the session). Browsers send it
+# to http://localhost, so a trial on this machine works as it is; to serve other machines, put a
+# TLS-terminating reverse proxy in front of the port (../README.md). Plain HTTP to anything but
+# localhost is not supported; COOKIE_SECURE=false is a trial opt-out for a throw-away instance.
+
+name: rule-editor
+
+services:
+  rule-editor-rest:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-rule-editor-rest:${COREJ_RULE_EDITOR_REST_TAG:?set COREJ_RULE_EDITOR_REST_TAG in .env (cp .env.example .env)}
+    environment:
+      # One instance serves ONE repository on ONE forge.
+      EDITOR_REPOSITORY_URL: ${EDITOR_REPOSITORY_URL:-https://github.com/cumba-oss/cumba-oss-corej-rules.git}
+      EDITOR_FORGE_TYPE: ${EDITOR_FORGE_TYPE:-github}
+      EDITOR_FORGE_API_URL: ${EDITOR_FORGE_API_URL:-https://api.github.com}
+      EDITOR_WORKSPACE_ROOT: /var/lib/rule-editor/workspaces
+      # The metadata store FILE; the service seeds it itself at start-up, in the background,
+      # when the volume holds none (README.md).
+      CDISC_METADATA_STORE: /var/lib/rule-editor/metadata-store/metadata-store.zip
+      EDITOR_STORE_SEED_TYPE: ${EDITOR_STORE_SEED_TYPE:-GITHUB_PKL}
+      EDITOR_STORE_SEED_PKL_TAG: ${EDITOR_STORE_SEED_PKL_TAG:-v0.17.1}
+      EDITOR_STORE_SEED_API_KEY: ${EDITOR_STORE_SEED_API_KEY:-}
+      # The API JVM; every run is a child JVM of EDITOR_RUN_MAX_HEAP, up to
+      # EDITOR_RUN_MAX_CONCURRENT at once: size the container for JAVA_OPTS + both.
+      JAVA_OPTS: ${JAVA_OPTS:--Xmx1g}
+      EDITOR_RUN_MAX_HEAP: ${EDITOR_RUN_MAX_HEAP:-1g}
+      EDITOR_RUN_MAX_CONCURRENT: ${EDITOR_RUN_MAX_CONCURRENT:-2}
+      EDITOR_RUN_TIMEOUT: ${EDITOR_RUN_TIMEOUT:-PT60S}
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # The proxies whose X-Forwarded-For (per-client limits) and X-Forwarded-Proto / -Host /
+      # -Port (the browser's origin, which the CORS check compares) are believed: exactly the
+      # network pinned below, where nginx lives. ⚠ REQUIRED in every shape, plain localhost
+      # included: nginx sends this service's own name as Host and the browser's host as
+      # X-Forwarded-Host, so an untrusted nginx makes every login a "403 Invalid CORS request".
+      # The network's gateway is in the block too: whatever reaches nginx from the host (your
+      # TLS proxy) is believed, so that proxy must append the client to X-Forwarded-For,
+      # overwrite X-Forwarded-Proto and drop a client's X-Forwarded-Host / -Port. Never a wider
+      # range: a client inside it could forge X-Forwarded-For. Keep it equal to the subnet.
+      EDITOR_TRUSTED_PROXIES: ${EDITOR_TRUSTED_PROXIES:-172.28.40.0/24}
+    volumes:
+      - workspaces:/var/lib/rule-editor/workspaces
+      - metadata-store:/var/lib/rule-editor/metadata-store
+    # Not published: only nginx talks to it.
+    networks:
+      - editor
+    restart: unless-stopped
+
+  rule-editor-web:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-rule-editor-web:${COREJ_RULE_EDITOR_WEB_TAG:?set COREJ_RULE_EDITOR_WEB_TAG in .env (cp .env.example .env)}
+    depends_on:
+      - rule-editor-rest
+    environment:
+      # The compose service above (the image's default is the same).
+      API_UPSTREAM_URL: http://rule-editor-rest:8081
+      BRAND: ${BRAND:-neutral}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    networks:
+      - editor
+    restart: unless-stopped
+
+volumes:
+  workspaces:
+  metadata-store:
+
+networks:
+  editor:
+    ipam:
+      config:
+        # Pinned so that EDITOR_TRUSTED_PROXIES names exactly this block. If it collides with a
+        # network of the host, change it AND EDITOR_TRUSTED_PROXIES.
+        - subnet: ${EDITOR_SUBNET:-172.28.40.0/24}

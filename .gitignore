@@ -1,0 +1,4 @@
+# a stack's own settings: copied from .env.example, never committed
+.env
+# a host data directory (COREJ_DATA=./corej-data)
+corej-data/

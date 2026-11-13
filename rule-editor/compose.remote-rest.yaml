@@ -1,0 +1,36 @@
+# The rule editor's SPA alone, its REST app on ANOTHER HOST over HTTPS (README.md here, "The
+# REST app on another host" - read it: the REST side needs its own TLS proxy and trust list).
+#
+#   cp .env.example .env        # set COREJ_RULE_EDITOR_WEB_TAG and API_UPSTREAM_URL in .env
+#   docker compose -f compose.remote-rest.yaml up -d
+#
+# API_UPSTREAM_URL=https://<dns-name>[:<port>]: the TLS-terminating proxy in front of the REST
+# app on that host. nginx sends <dns-name> as SNI and as Host, the browser's scheme and host in
+# X-Forwarded-Proto / -Host, and verifies the certificate against API_UPSTREAM_CA_FILE (default:
+# the image's system bundle; a private CA's certificate goes into ./ca, mounted below). nginx
+# resolves the name once, at start: a changed address needs `docker compose restart`.
+
+name: rule-editor-remote
+
+services:
+  rule-editor-web:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-rule-editor-web:${COREJ_RULE_EDITOR_WEB_TAG:?set COREJ_RULE_EDITOR_WEB_TAG in .env (cp .env.example .env)}
+    environment:
+      API_UPSTREAM_URL: ${API_UPSTREAM_URL:?set API_UPSTREAM_URL=https://<dns-name>[:<port>] in .env}
+      API_UPSTREAM_CA_FILE: ${API_UPSTREAM_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}
+      BRAND: ${BRAND:-neutral}
+    volumes:
+      - ${API_UPSTREAM_CA_DIR:-./ca}:/etc/cumba/upstream-ca:ro
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    networks:
+      - web
+    restart: unless-stopped
+
+networks:
+  web:
+    ipam:
+      config:
+        # Pinned: the REST app's EDITOR_TRUSTED_PROXIES names this block (README.md). It must not
+        # overlap a network of the REST host; change it on both sides together.
+        - subnet: ${WEB_SUBNET:-172.28.41.0/24}

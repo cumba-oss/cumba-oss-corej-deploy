@@ -1,0 +1,37 @@
+# The validator's SPA alone, its API on ANOTHER HOST over HTTPS (README.md here, "The REST
+# service on another host"):
+#
+#   cp .env.example .env        # set COREJ_WEB_TAG and API_UPSTREAM_URL in .env
+#   docker compose -f compose.remote-rest.yaml up -d
+#
+# API_UPSTREAM_URL=https://<dns-name>[:<port>]: the TLS-terminating proxy in front of corej-rest
+# on that host (the image speaks plain HTTP). nginx sends <dns-name> as SNI and as Host, and
+# verifies the certificate against API_UPSTREAM_CA_FILE (default: the image's system bundle;
+# a private CA's certificate goes into ./ca, which is mounted below). nginx resolves the name
+# once, at start: a changed address of the REST host needs `docker compose restart corej-web`.
+
+name: corej-web-remote
+
+services:
+  corej-web:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-web:${COREJ_WEB_TAG:?set COREJ_WEB_TAG in .env (cp .env.example .env)}
+    environment:
+      API_UPSTREAM_URL: ${API_UPSTREAM_URL:?set API_UPSTREAM_URL=https://<dns-name>[:<port>] in .env}
+      # e.g. /etc/cumba/upstream-ca/my-ca.crt for ./ca/my-ca.crt
+      API_UPSTREAM_CA_FILE: ${API_UPSTREAM_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}
+      BRAND: ${BRAND:-neutral}
+    volumes:
+      - ${API_UPSTREAM_CA_DIR:-./ca}:/etc/cumba/upstream-ca:ro
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    networks:
+      - web
+    restart: unless-stopped
+
+networks:
+  web:
+    ipam:
+      config:
+        # Pinned, so that the REST side can name exactly this block: requests leave the web host
+        # from it (README.md). If it collides with a network of either host, change it.
+        - subnet: ${WEB_SUBNET:-172.28.42.0/24}

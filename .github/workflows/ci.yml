@@ -1,0 +1,63 @@
+# GitHub Actions - check every compose stack, and smoke-run the stacks with their pinned tags.
+#
+# The PUBLIC counterpart to .gitea/workflows/main.yml, which runs the config check only: the
+# smoke needs Docker on the runner host, which the Gitea runners are not set up for
+# (PLAN-oss-deploy-compose §2.2 - a stated split, not a silent gap). Actions track the latest
+# major (BLUEPRINT-oss-migration's GitHub pin policy).
+#
+# Nothing here builds or publishes an image: the stacks pull the published ones by the tags in
+# each folder's .env.example.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compose version
+        run: docker compose version
+      # Every compose file with its .env.example, plus the planted controls (ci/config-check.sh).
+      - name: docker compose config
+        run: ci/config-check.sh
+
+  smoke:
+    # Every push to main and every tag; not on pull requests (they run the config check).
+    if: github.event_name == 'push'
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - case: rule-editor-tls
+          - case: rule-editor-local
+          - case: rule-editor-remote
+          # ⚠ EXPECTED RED, by name: docker.io/p300/corej-rest has no image yet
+          # (oss-release-checklist §6, the "Both corej-rest images exist" and "Tag images" boxes).
+          # Drop the three marks in the commit that pins the first corej-rest tag.
+          - case: corej-web-tls
+            expected-red: true
+          - case: corej-web-remote
+            expected-red: true
+          - case: corej-rest
+            expected-red: true
+    continue-on-error: ${{ matrix.expected-red == true }}
+    name: smoke (${{ matrix.case }}${{ matrix.expected-red && ', expected red' || '' }})
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke run
+        run: ci/smoke.sh "${{ matrix.case }}"

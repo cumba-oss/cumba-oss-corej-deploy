@@ -1,0 +1,22 @@
+# CI only (ci/smoke.sh): TLS proxy A in front of a stack's web container - a throw-away CA's
+# certificate for ${SMOKE_HOST}, published on 127.0.0.1:8443. Caddy as any operator's proxy:
+# it overwrites X-Forwarded-Proto, sets X-Forwarded-Host from Host (port included) and drops a
+# client's X-Forwarded-Port (../../README.md, "TLS and a reverse proxy"). Merged after the
+# stack's own compose file, so relative paths would resolve against the stack's folder: every
+# path here is absolute (SMOKE_DIR, SMOKE_CERTS).
+services:
+  tls-sidecar:
+    image: caddy:2.11.8-alpine
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.sidecar", "--adapter", "caddyfile"]
+    environment:
+      SMOKE_HOST: ${SMOKE_HOST:?}
+      SMOKE_WEB: ${SMOKE_WEB:?}
+    volumes:
+      - ${SMOKE_DIR:?}/Caddyfile.sidecar:/etc/caddy/Caddyfile.sidecar:ro
+      - ${SMOKE_CERTS:?}:/certs:ro
+    ports:
+      - "127.0.0.1:8443:8443"
+    networks:
+      - ${SMOKE_NET:?}
+    depends_on:
+      - ${SMOKE_WEB:?}
