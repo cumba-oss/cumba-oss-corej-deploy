@@ -24,6 +24,11 @@ services:
       COREJ_RUNS_MAXPARALLEL: "${COREJ_RUNS_MAXPARALLEL:-2}"
       # The metadata store FILE, inside the data directory; seeded once at start-up only with
       # COREJ_CACHESEED_ENABLED=true (../corej-rest/README.md explains the store).
+      # Sessions (with their uploaded files) and reports on the data directory: they are rebuilt
+      # from their manifests at start-up. Unset, the service uses temporary directories removed on
+      # shutdown, and every restart loses them (ci/config-check.sh asserts both).
+      COREJ_SESSIONS_DIR: /app/data/sessions
+      COREJ_REPORTS_DIR: /app/data/reports
       CDISC_METADATA_STORE: /app/data/metadata-cache.zip
       COREJ_CACHESEED_ENABLED: "${COREJ_CACHESEED_ENABLED:-false}"
       COREJ_CACHESEED_FROMAPI: "${COREJ_CACHESEED_FROMAPI:-false}"

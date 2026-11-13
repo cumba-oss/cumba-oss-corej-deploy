@@ -3,16 +3,43 @@
 # missing variable (`docker compose config -q`). Run on every push and PR by both forges'
 # workflows, and locally: `ci/config-check.sh` from the repository root.
 #   COMPOSE   the compose command (default `docker compose`; a standalone binary works too)
-# Planted controls, every run: without the .env every file must FAIL naming its tag variable (the
-# `:?` guard of DC7 - a stack never pulls an image it was not told to), and a compose file that
-# pulls `latest` or an unguarded tag fails the run.
+# Planted controls, every run: with the .env.example minus its *_TAG= lines every file must FAIL
+# naming a tag variable (the `:?` guard of DC7 - a stack never pulls an image it was not told to;
+# only the tags are removed, so no other required variable can answer first), and a compose file
+# that pulls `latest` or an unguarded tag fails the run.
+# corej-rest keeps its sessions and reports under the data directory: without
+# COREJ_SESSIONS_DIR / COREJ_REPORTS_DIR it uses temporary directories removed on shutdown, and
+# every restart loses them. Asserted on every rendered corej-rest service, the CI smoke merges
+# included (review RV-O10-M H3).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 read -r -a compose <<< "${COMPOSE:-docker compose}"
 fails=0
 files=0
-empty=$(mktemp)
-trap 'rm -f "$empty"' EXIT
+notags=$(mktemp)
+rendered=$(mktemp)
+trap 'rm -f "$notags" "$rendered"' EXIT
+
+# every corej-rest service of a rendered config keeps sessions and reports in /app/data
+check_data_dirs() { # <label> <compose args...>
+    local label=$1 v n before=$fails
+    shift
+    "${compose[@]}" "$@" config --format json > "$rendered" || { echo "FAIL $label: config"; fails=$((fails + 1)); return; }
+    n=$(jq '[.services[] | select(.image | test("/p300/corej-rest:"))] | length' "$rendered")
+    for v in COREJ_SESSIONS_DIR:/app/data/sessions COREJ_REPORTS_DIR:/app/data/reports; do
+        if [ "$(jq --arg k "${v%%:*}" --arg want "${v#*:}" \
+            '[.services[] | select(.image | test("/p300/corej-rest:")) | select(.environment[$k] == $want)] | length' \
+            "$rendered")" != "$n" ]; then
+            echo "FAIL $label: a corej-rest service lacks ${v%%:*}=${v#*:}"
+            fails=$((fails + 1))
+        fi
+    done
+    if [ "$n" -gt 0 ] && [ "$fails" -eq "$before" ]; then
+        echo "ok   $label: $n corej-rest service(s) keep sessions and reports in /app/data"
+    fi
+    CHECKED_REST=$((CHECKED_REST + n))
+}
+CHECKED_REST=0
 
 for dir in corej-rest corej-web rule-editor; do
     [ -f "$dir/.env.example" ] || { echo "FAIL $dir: no .env.example"; fails=$((fails + 1)); continue; }
@@ -24,12 +51,14 @@ for dir in corej-rest corej-web rule-editor; do
             echo "FAIL $f: docker compose config with $dir/.env.example"
             fails=$((fails + 1))
         fi
-        # control: without the .env the tag guard must stop compose
-        if out=$("${compose[@]}" --project-directory "$dir" --env-file "$empty" -f "$f" config -q 2>&1); then
-            echo "FAIL $f: config passed WITHOUT a .env - an image tag has a default"
+        check_data_dirs "$f" --project-directory "$dir" --env-file "$dir/.env.example" -f "$f"
+        # control: the .env.example without its tags - the tag guard must stop compose
+        grep -v '_TAG=' "$dir/.env.example" > "$notags"
+        if out=$("${compose[@]}" --project-directory "$dir" --env-file "$notags" -f "$f" config -q 2>&1); then
+            echo "FAIL $f: config passed WITHOUT the tags - an image tag has a default"
             fails=$((fails + 1))
         elif ! grep -q '_TAG' <<< "$out"; then
-            echo "FAIL $f: config failed without a .env, but not on a tag: $out"
+            echo "FAIL $f: config failed without the tags, but not on a tag: $out"
             fails=$((fails + 1))
         else
             echo "ok   $f refuses to run without its tags"
@@ -49,9 +78,27 @@ for dir in corej-rest corej-web rule-editor; do
     done
 done
 
-# five compose files: a check that finds fewer went vacuous
+# the CI smoke merges (ci/smoke.sh) render too, with stand-in values for the smoke's variables
+export SMOKE_DIR="$PWD/ci/smoke" SMOKE_CERTS=/nonexistent SMOKE_REST_SUBNET=172.28.43.0/24
+base=$fails
+(
+    export SMOKE_HOST=corej.test SMOKE_WEB=corej-web SMOKE_NET=default
+    check_data_dirs "smoke corej-web-tls" --project-directory corej-web --env-file corej-web/.env.example \
+        -f corej-web/compose.yaml -f ci/smoke/tls-sidecar.yaml
+    export SMOKE_API_HOST=corej-api.test WEB_SUBNET=172.28.42.0/24
+    check_data_dirs "smoke corej-web-remote" --project-directory corej-web --env-file corej-web/.env.example \
+        -f corej-web/compose.remote-rest.yaml -f ci/smoke/remote-rest.corej-web.yaml
+    exit $((fails - base))
+) || fails=$((fails + $?))
+
+# five compose files and two rendered corej-rest services in them: a check that finds fewer
+# went vacuous
 if [ "$files" -ne 5 ]; then
     echo "FAIL expected 5 compose files, found $files"
+    fails=$((fails + 1))
+fi
+if [ "$CHECKED_REST" -ne 2 ]; then
+    echo "FAIL expected 2 corej-rest services in the stacks, found $CHECKED_REST"
     fails=$((fails + 1))
 fi
 echo "config-check: $files compose files, $fails failure(s)"

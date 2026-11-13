@@ -22,6 +22,11 @@ services:
       # Nothing creates it unless COREJ_CACHESEED_ENABLED=true: the service then seeds it once at
       # start-up, beside the file, and moves it over atomically. Without a store every
       # library-dependent rule SKIPs, loudly and by name.
+      # Sessions (with their uploaded files) and reports on the data directory: they are rebuilt
+      # from their manifests at start-up. Unset, the service uses temporary directories removed on
+      # shutdown, and every restart loses them (ci/config-check.sh asserts both).
+      COREJ_SESSIONS_DIR: /app/data/sessions
+      COREJ_REPORTS_DIR: /app/data/reports
       CDISC_METADATA_STORE: /app/data/metadata-cache.zip
       COREJ_CACHESEED_ENABLED: "${COREJ_CACHESEED_ENABLED:-false}"
       # true + CDISC_API_KEY: seed from the live CDISC Library instead of the published pickles.

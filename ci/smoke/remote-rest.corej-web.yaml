@@ -7,6 +7,8 @@ services:
     init: true
     environment:
       SERVER_PORT: "8080"
+      COREJ_SESSIONS_DIR: /app/data/sessions
+      COREJ_REPORTS_DIR: /app/data/reports
     networks:
       - rest
   api-proxy:

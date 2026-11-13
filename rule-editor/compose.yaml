@@ -48,8 +48,9 @@ services:
       # The network's gateway is in the block too: whatever reaches nginx from the host (your
       # TLS proxy) is believed, so that proxy must append the client to X-Forwarded-For,
       # overwrite X-Forwarded-Proto and drop a client's X-Forwarded-Host / -Port. Never a wider
-      # range: a client inside it could forge X-Forwarded-For. Keep it equal to the subnet.
-      EDITOR_TRUSTED_PROXIES: ${EDITOR_TRUSTED_PROXIES:-172.28.40.0/24}
+      # range: a client inside it could forge X-Forwarded-For.
+      # Defaults to the subnet below, so changing EDITOR_SUBNET alone keeps nginx trusted.
+      EDITOR_TRUSTED_PROXIES: ${EDITOR_TRUSTED_PROXIES:-${EDITOR_SUBNET:-172.28.40.0/24}}
     volumes:
       - workspaces:/var/lib/rule-editor/workspaces
       - metadata-store:/var/lib/rule-editor/metadata-store
@@ -80,6 +81,7 @@ networks:
   editor:
     ipam:
       config:
-        # Pinned so that EDITOR_TRUSTED_PROXIES names exactly this block. If it collides with a
-        # network of the host, change it AND EDITOR_TRUSTED_PROXIES.
+        # Pinned so that EDITOR_TRUSTED_PROXIES (default: this subnet) names exactly this block. If
+        # it collides with a network of the host, change EDITOR_SUBNET; a set
+        # EDITOR_TRUSTED_PROXIES must follow it.
         - subnet: ${EDITOR_SUBNET:-172.28.40.0/24}

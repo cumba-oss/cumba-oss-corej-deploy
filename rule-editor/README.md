@@ -22,19 +22,19 @@ a trial opt-out for a throw-away instance only, never with real tokens.
 
 ## Settings (`.env`)
 
-| variable                                                                              | default                                                  | meaning                                                             |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------- |
-| `COREJ_RULE_EDITOR_REST_TAG`, `COREJ_RULE_EDITOR_WEB_TAG`                             | — (required)                                             | the two image tags (`compose.remote-rest.yaml`: the web one)        |
-| `COREJ_REGISTRY`                                                                      | `docker.io`                                              | the registry                                                        |
-| `WEB_PORT`                                                                            | `8080`                                                   | the published nginx port, on `127.0.0.1` only                       |
-| `BRAND`                                                                               | `neutral`                                                | the look (`p300` ships too)                                         |
-| `EDITOR_REPOSITORY_URL`                                                               | `https://github.com/cumba-oss/cumba-oss-corej-rules.git` | the rule repository this instance edits                             |
-| `EDITOR_FORGE_TYPE`, `EDITOR_FORGE_API_URL`                                           | `github`, `https://api.github.com`                       | the forge hosting it (`gitea` with its `…/api/v1` too)              |
-| `EDITOR_STORE_SEED_TYPE`                                                              | `GITHUB_PKL`                                             | how the metadata store is seeded on the first start (`API`, `NONE`) |
-| `EDITOR_STORE_SEED_PKL_TAG`, `EDITOR_STORE_SEED_API_KEY`                              | `v0.17.1`, empty                                         | the pickle tag; the CDISC Library API key for `API`                 |
-| `JAVA_OPTS`, `EDITOR_RUN_MAX_HEAP`, `EDITOR_RUN_MAX_CONCURRENT`, `EDITOR_RUN_TIMEOUT` | `-Xmx1g`, `1g`, `2`, `PT60S`                             | memory: the API JVM, and each run's own child JVM                   |
-| `COOKIE_SECURE`                                                                       | `true`                                                   | see the warning above                                               |
-| `EDITOR_SUBNET`, `EDITOR_TRUSTED_PROXIES`                                             | `172.28.40.0/24` both                                    | the compose network and the trust list — change them together       |
+| variable                                                                              | default                                                      | meaning                                                                        |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `COREJ_RULE_EDITOR_REST_TAG`, `COREJ_RULE_EDITOR_WEB_TAG`                             | — (required)                                                 | the two image tags (`compose.remote-rest.yaml`: the web one)                   |
+| `COREJ_REGISTRY`                                                                      | `docker.io`                                                  | the registry                                                                   |
+| `WEB_PORT`                                                                            | `8080`                                                       | the published nginx port, on `127.0.0.1` only                                  |
+| `BRAND`                                                                               | `neutral`                                                    | the look (`p300` ships too)                                                    |
+| `EDITOR_REPOSITORY_URL`                                                               | `https://github.com/cumba-oss/cumba-oss-corej-rules.git`     | the rule repository this instance edits                                        |
+| `EDITOR_FORGE_TYPE`, `EDITOR_FORGE_API_URL`                                           | `github`, `https://api.github.com`                           | the forge hosting it (`gitea` with its `…/api/v1` too)                         |
+| `EDITOR_STORE_SEED_TYPE`                                                              | `GITHUB_PKL`                                                 | how the metadata store is seeded on the first start (`API`, `NONE`)            |
+| `EDITOR_STORE_SEED_PKL_TAG`, `EDITOR_STORE_SEED_API_KEY`                              | `v0.17.1`, empty                                             | the pickle tag; the CDISC Library API key for `API`                            |
+| `JAVA_OPTS`, `EDITOR_RUN_MAX_HEAP`, `EDITOR_RUN_MAX_CONCURRENT`, `EDITOR_RUN_TIMEOUT` | `-Xmx1g`, `1g`, `2`, `PT60S`                                 | memory: the API JVM, and each run's own child JVM                              |
+| `COOKIE_SECURE`                                                                       | `true`                                                       | see the warning above                                                          |
+| `EDITOR_SUBNET`, `EDITOR_TRUSTED_PROXIES`                                             | `172.28.40.0/24`; the trust list defaults to `EDITOR_SUBNET` | the compose network and the trust list — a set trust list must name the subnet |
 
 The metadata store (CDISC Library content for analysis, completion and runs) is seeded by the
 REST app itself on the first start, in the background; the editor works meanwhile and says so.

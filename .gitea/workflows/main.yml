@@ -37,11 +37,11 @@ jobs:
       - name: Fetch the compose CLI (pinned, sha256-checked)
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/docker-compose" \
+          curl -fsSL -o "${RUNNER_TEMP:-/tmp}/docker-compose" \
             "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64"
-          echo "${COMPOSE_SHA256}  $RUNNER_TEMP/docker-compose" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/docker-compose"
-          "$RUNNER_TEMP/docker-compose" version
+          echo "${COMPOSE_SHA256}  ${RUNNER_TEMP:-/tmp}/docker-compose" | sha256sum -c -
+          chmod +x "${RUNNER_TEMP:-/tmp}/docker-compose"
+          "${RUNNER_TEMP:-/tmp}/docker-compose" version
       # Every compose file with its .env.example, plus the planted controls (ci/config-check.sh).
       - name: docker compose config
-        run: COMPOSE="$RUNNER_TEMP/docker-compose" ci/config-check.sh
+        run: COMPOSE="${RUNNER_TEMP:-/tmp}/docker-compose" ci/config-check.sh
