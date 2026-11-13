@@ -51,6 +51,11 @@ services:
       # range: a client inside it could forge X-Forwarded-For.
       # Defaults to the subnet below, so changing EDITOR_SUBNET alone keeps nginx trusted.
       EDITOR_TRUSTED_PROXIES: ${EDITOR_TRUSTED_PROXIES:-${EDITOR_SUBNET:-172.28.40.0/24}}
+      # The browser origins allowed to call this API directly (exact, comma-separated): only for
+      # the split shape, the SPA on a sibling subdomain (compose.split-origin.yaml on the web
+      # host, README.md). Empty (the default): an empty list, no cross-origin request answered -
+      # this stack's own nginx is same-origin and needs nothing here.
+      EDITOR_CORS_ALLOWEDORIGINS: ${EDITOR_CORS_ALLOWEDORIGINS:-}
     volumes:
       - workspaces:/var/lib/rule-editor/workspaces
       - metadata-store:/var/lib/rule-editor/metadata-store

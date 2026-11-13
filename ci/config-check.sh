@@ -91,6 +91,36 @@ base=$fails
     exit $((fails - base))
 ) || fails=$((fails + $?))
 
+# the rule editor's REST app takes the split shape's CORS allow-list from the .env (review RV-O11-M
+# M2): empty by default (Spring binds it to an empty list), passed through when set
+for want in "" https://editor.example.com; do
+    if EDITOR_CORS_ALLOWEDORIGINS=$want "${compose[@]}" --project-directory rule-editor \
+        --env-file rule-editor/.env.example -f rule-editor/compose.yaml config --format json \
+        | jq -e --arg w "$want" '.services["rule-editor-rest"].environment.EDITOR_CORS_ALLOWEDORIGINS == $w' > /dev/null; then
+        echo "ok   rule-editor/compose.yaml passes EDITOR_CORS_ALLOWEDORIGINS=\"$want\" to rule-editor-rest"
+    else
+        echo "FAIL rule-editor/compose.yaml does not pass EDITOR_CORS_ALLOWEDORIGINS=\"$want\" to rule-editor-rest"
+        fails=$((fails + 1))
+    fi
+done
+
+# the rule-editor-split smoke merge (ci/smoke.sh split) renders, the web container on a network
+# without the REST app, the allow-list and B's published port in place (review RV-O11-M L3)
+if env SMOKE_API_HOST=editor-api.test WEB_SUBNET=172.28.41.0/24 SMOKE_SPA_ORIGIN=http://localhost:8080 \
+    API_BASE_URL=https://editor-api.test:8443 API_UPSTREAM_URL=https://editor-api.test:8443 \
+    "${compose[@]}" --project-directory rule-editor --env-file rule-editor/.env.example \
+    -f rule-editor/compose.split-origin.yaml -f ci/smoke/remote-rest.rule-editor.yaml \
+    -f ci/smoke/split-origin.rule-editor.yaml config --format json | jq -e '(.services["rule-editor-web"].environment.API_BASE_URL == "https://editor-api.test:8443")
+        and (.services["rule-editor-web"].networks | has("rest") | not)
+        and (.services["rule-editor-rest"].networks | has("web") | not)
+        and (.services["rule-editor-rest"].environment.EDITOR_CORS_ALLOWEDORIGINS == "http://localhost:8080")
+        and ([.services["api-proxy"].ports[] | select(.published == "8443")] | length == 1)' > /dev/null; then
+    echo "ok   smoke rule-editor-split: the merge renders as the smoke needs it"
+else
+    echo "FAIL smoke rule-editor-split: the merge does not render as the smoke needs it"
+    fails=$((fails + 1))
+fi
+
 # six compose files and two rendered corej-rest services in them: a check that finds fewer
 # went vacuous
 if [ "$files" -ne 6 ]; then
