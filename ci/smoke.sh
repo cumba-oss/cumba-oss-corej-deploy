@@ -12,6 +12,14 @@
 #                       TLS proxy B on another network: /api/info must be the API's own JSON, then
 #                       the login POST. PLANTED CONTROL: the same once more with the template's Host
 #                       swapped back to $http_host - it must FAIL; a control that passes is red.
+#   rule-editor-split   rule-editor/compose.split-origin.yaml, the web container on a network
+#                       WITHOUT a rule-editor-rest service, the REST app behind B with the SPA's
+#                       origin allowed: the web container starts and serves config.js and the CSP
+#                       with the API's origin; a CORS preflight from the SPA's origin is answered
+#                       with credentials; the csrf GET and the login POST straight to the API,
+#                       cookie and token included, pass (no 403 at all); /api/info and the login
+#                       through the web container's /api fallback pass too. PLANTED CONTROL: a
+#                       preflight from an unlisted origin must be refused.
 #   corej-web-tls       corej-web/compose.yaml behind TLS proxy A: / and /api/info
 #   corej-web-remote    corej-web/compose.remote-rest.yaml behind B, with its planted control
 #   corej-rest          corej-rest/compose.yaml: /api/info
@@ -161,6 +169,73 @@ remote() { # <stack> <web service> <web image> <api host> <compose override> <we
     down
 }
 
+# The split shape (PLAN-rule-editor-split-origin SO5): the browser at SPA, the API at API.
+split() {
+    local spa=http://localhost:8080 api=https://editor-api.test:8443 code jar="$WORK/jar"
+    local resolve=(--resolve editor-api.test:8443:127.0.0.1)
+    export SMOKE_API_HOST=editor-api.test SMOKE_REST_SUBNET=172.28.43.0/24 WEB_SUBNET=172.28.41.0/24
+    export SMOKE_SPA_ORIGIN=$spa API_BASE_URL=$api API_UPSTREAM_URL=$api
+    export API_UPSTREAM_CA_DIR="$SMOKE_CERTS" API_UPSTREAM_CA_FILE=/etc/cumba/upstream-ca/ca.crt
+    certs editor-api.test
+    up rule-editor rule-editor/compose.split-origin.yaml "$SMOKE_DIR/remote-rest.rule-editor.yaml" \
+        "$SMOKE_DIR/split-origin.rule-editor.yaml"
+    wait_ready api "$api/api/info" "${resolve[@]}"
+    # the web container: config.js and the CSP name the API's origin
+    code=$(req http://127.0.0.1:8080/config.js)
+    if [ "$code" = 200 ] && grep -qF "apiBaseUrl: \"$api\"" "$WORK/body"; then
+        pass "split: config.js names $api"
+    else
+        fail "split: config.js answered $code: $(head -c 300 "$WORK/body")"
+    fi
+    if curl -sS --max-time 30 -D - -o /dev/null http://127.0.0.1:8080/ \
+        | grep -i '^content-security-policy:' | grep -qF "connect-src 'self' $api;"; then
+        pass "split: the page's CSP allows $api"
+    else
+        fail "split: the page's CSP lacks connect-src 'self' $api"
+    fi
+    # the preflight of a mutating request from the SPA's origin, answered with credentials
+    code=$(req -D "$WORK/headers" "${resolve[@]}" -X OPTIONS -H "Origin: $spa" \
+        -H 'Access-Control-Request-Method: POST' \
+        -H 'Access-Control-Request-Headers: x-csrf-token,content-type' "$api/api/session/login")
+    if [ "$code" = 200 ] && grep -qiF "access-control-allow-origin: $spa" "$WORK/headers" \
+        && grep -qi '^access-control-allow-credentials: true' "$WORK/headers"; then
+        pass "split: the preflight from $spa is answered with credentials"
+    else
+        fail "split: the preflight from $spa answered $code: $(tr -d '\r' < "$WORK/headers" | head -c 400)"
+    fi
+    # credentialed: csrf, then the login with the session cookie and the token - no 403 at all
+    rm -f "$jar"
+    code=$(req -D "$WORK/headers" -c "$jar" -b "$jar" "${resolve[@]}" -H "Origin: $spa" \
+        "$api/api/session/csrf")
+    if [ "$code" = 200 ] && grep -qiF "access-control-allow-origin: $spa" "$WORK/headers"; then
+        pass "split: the credentialed csrf GET from $spa"
+        local token header
+        token=$(jq -r .token "$WORK/body")
+        header=$(jq -r .headerName "$WORK/body")
+        code=$(req -c "$jar" -b "$jar" "${resolve[@]}" -X POST -H "Origin: $spa" \
+            -H "$header: $token" -H 'Content-Type: application/json' \
+            --data '{"login":"smoke","token":"not-a-token"}' "$api/api/session/login")
+        if [ "$code" = 403 ]; then
+            fail "split: the login POST from $spa answered 403: $(head -c 300 "$WORK/body")"
+        else
+            pass "split: the login POST from $spa passed CORS and CSRF ($code)"
+        fi
+    else
+        fail "split: the csrf GET from $spa answered $code: $(head -c 300 "$WORK/body")"
+    fi
+    # the /api fallback on the SPA's origin, through the web container and B
+    api_info "split fallback" http://127.0.0.1:8080/api/info || fail "split fallback: /api/info is not the API"
+    login "split fallback" http://127.0.0.1:8080 "$spa" -H 'Host: localhost:8080'
+    # planted control: an origin the allow-list does not hold is refused
+    code=$(req -D "$WORK/headers" "${resolve[@]}" -X OPTIONS -H 'Origin: https://evil.test' \
+        -H 'Access-Control-Request-Method: POST' "$api/api/session/login")
+    if [ "$code" = 403 ] && ! grep -qi '^access-control-allow-origin:' "$WORK/headers"; then
+        pass "split control: the preflight from an unlisted origin is refused"
+    else
+        fail "split control: an unlisted origin's preflight answered $code - the smoke cannot see a missing allow-list"
+    fi
+}
+
 image_of() { # <stack> <service>: the image the stack's compose file resolves for the service
     "${compose[@]}" --project-directory "$1" --env-file "$1/.env.example" -f "$1/${3:-compose.yaml}" \
         config --format json | jq -r --arg s "$2" '.services[$s].image'
@@ -186,6 +261,9 @@ case "$case_" in
         remote rule-editor rule-editor-web \
             "$(image_of rule-editor rule-editor-web compose.remote-rest.yaml)" editor-api.test \
             "$SMOKE_DIR/remote-rest.rule-editor.yaml" 172.28.41.0/24
+        ;;
+    rule-editor-split)
+        split
         ;;
     corej-web-tls)
         export SMOKE_HOST=corej.test SMOKE_WEB=corej-web SMOKE_NET=default

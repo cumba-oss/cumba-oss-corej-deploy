@@ -91,10 +91,10 @@ base=$fails
     exit $((fails - base))
 ) || fails=$((fails + $?))
 
-# five compose files and two rendered corej-rest services in them: a check that finds fewer
+# six compose files and two rendered corej-rest services in them: a check that finds fewer
 # went vacuous
-if [ "$files" -ne 5 ]; then
-    echo "FAIL expected 5 compose files, found $files"
+if [ "$files" -ne 6 ]; then
+    echo "FAIL expected 6 compose files, found $files"
     fails=$((fails + 1))
 fi
 if [ "$CHECKED_REST" -ne 2 ]; then

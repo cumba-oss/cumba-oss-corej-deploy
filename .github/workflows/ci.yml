@@ -46,6 +46,7 @@ jobs:
           - case: rule-editor-tls
           - case: rule-editor-local
           - case: rule-editor-remote
+          - case: rule-editor-split
           # ⚠ EXPECTED RED, by name: docker.io/p300/corej-rest has no image yet
           # (oss-release-checklist §6, the "Both corej-rest images exist" and "Tag images" boxes).
           # Drop the three marks in the commit that pins the first corej-rest tag.

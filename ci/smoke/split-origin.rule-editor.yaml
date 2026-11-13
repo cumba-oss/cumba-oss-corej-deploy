@@ -1,0 +1,12 @@
+# CI only (ci/smoke.sh, case rule-editor-split): merged after rule-editor/compose.split-origin.yaml
+# and remote-rest.rule-editor.yaml (the REST app behind the Host-routing TLS proxy B, on a network
+# of its own - the web container's network has no rule-editor-rest service). Adds what the split
+# shape needs on the REST side: the SPA's origin in the CORS allow-list, and B published on the
+# host's loopback, because the browser (curl here) now calls the API directly.
+services:
+  rule-editor-rest:
+    environment:
+      EDITOR_CORS_ALLOWEDORIGINS: ${SMOKE_SPA_ORIGIN:?}
+  api-proxy:
+    ports:
+      - "127.0.0.1:8443:8443"

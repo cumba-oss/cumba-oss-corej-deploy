@@ -143,3 +143,60 @@ error` in nginx's log).
 - The container refuses to start on a malformed `API_UPSTREAM_URL` (another scheme, a path —
   even a trailing `/` —, a query) or an empty `API_UPSTREAM_CA_FILE` (`cumba upstream: …` in its
   log).
+
+## The API under its own name — `compose.split-origin.yaml`
+
+For an API that must be served under its own hostname (its own TLS, WAF or scaling): the SPA at
+`https://editor.example.com`, the REST app at `https://editor-api.example.com`, and the browser
+calls the API **directly**.
+
+```text
+browser C ──https──▶ TLS proxy A ──▶ rule-editor-web    (the SPA, web host)
+          └─https──▶ TLS proxy B ──▶ rule-editor-rest   (the API, REST host)
+```
+
+⛔ The two names must be **sibling subdomains of one site** (`*.example.com`). A cross-site pair
+cannot work: the session cookie is `SameSite=Lax` and the CSRF token is bound to the session.
+
+### On the REST host
+
+As for `compose.remote-rest.yaml` above (the REST app on the loopback, B in front of it under a
+DNS name its certificate carries), with three differences:
+
+- **B is public**: browsers reach it, not only the web host. An ordinary TLS proxy is right
+  here — it overwrites `X-Forwarded-Proto` and drops a client's `X-Forwarded-Host` / `-Port`,
+  as for the same-host stack ([`../README.md`](../README.md)).
+- **The SPA's origin is allowed:** `EDITOR_CORS_ALLOWEDORIGINS=https://editor.example.com` (exact:
+  scheme, host and port; several comma-separated). The REST app then answers that origin's
+  preflight and credentialed requests.
+- ⛔ **No cookie domain** (`server.servlet.session.cookie.domain` /
+  `SERVER_SERVLET_SESSION_COOKIE_DOMAIN`): only the API host needs the session cookie, and the
+  host-only cookie it sets rides on the SPA's same-site credentialed requests. A domain would
+  send the cookie that holds the forge token to every `*.example.com` host.
+
+`EDITOR_TRUSTED_PROXIES` names B. For the `/api` fallback below to count each client on its
+own (logins and anonymous runs are rate-limited per client), add the web host and its network
+as in step 3 above and let B trust the web host's forwarded headers; without that, those
+requests share one key.
+
+### On the web host
+
+```bash
+cp .env.example .env
+# COREJ_RULE_EDITOR_WEB_TAG=…, API_BASE_URL=https://editor-api.example.com
+# and API_UPSTREAM_URL=https://editor-api.example.com (a private CA: as above)
+docker compose -f compose.split-origin.yaml up -d
+```
+
+and TLS proxy A in front of its port.
+
+- `API_BASE_URL` is the API's **origin** as the browser reaches it: `https://host[:port]`, nothing
+  after it (one trailing `/` is dropped; a path or a query stops the container, and so does plain
+  `http://` but for `localhost`). The container writes it into the SPA's `config.js` and the
+  page's CSP `connect-src` at every start: change it and restart, nothing else.
+- `API_UPSTREAM_URL` is **required**: `/api` on the SPA's own origin keeps working through this
+  nginx as a fallback (SNI and `Host` are the API's name, as above). Whether B passes the web
+  host's `X-Forwarded-Host` on or overwrites it, the REST app accepts the request — same-origin
+  in the first case, the allowed SPA origin in the second.
+- The container refuses to start on a malformed `API_BASE_URL`, or on an `API_UPSTREAM_URL` that is
+  not `https://` while `API_BASE_URL` is set (`cumba api base: …` in its log).

@@ -5,13 +5,14 @@ service images on Docker Hub (`docker.io/p300/…`). Nothing is built here: ever
 images by an explicit tag. To build the services from source, use the `docker-compose.yml` of
 the service repositories instead (developer tools).
 
-| folder                         | what runs                                                                                           | for                                                                      |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`corej-rest/`](corej-rest/)   | `corej-rest` — the CDISC validation service: REST API + Swagger UI, no browser UI                   | scripts, CI pipelines, other programs                                    |
-| [`corej-web/`](corej-web/)     | `corej-web` (the validator's browser UI, nginx) in front of `corej-rest` — `compose.yaml`           | people validating study data in a browser                                |
-|                                | `corej-web` alone, its API on another host over HTTPS — `compose.remote-rest.yaml`                  | a UI host apart from the validation host                                 |
-| [`rule-editor/`](rule-editor/) | `corej-rule-editor-web` (browser UI, nginx) in front of `corej-rule-editor-rest` — `compose.yaml`   | people writing and testing coreJ rules against a git repository of rules |
-|                                | `corej-rule-editor-web` alone, its REST app on another host over HTTPS — `compose.remote-rest.yaml` | a UI host apart from the REST host                                       |
+| folder                         | what runs                                                                                                     | for                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`corej-rest/`](corej-rest/)   | `corej-rest` — the CDISC validation service: REST API + Swagger UI, no browser UI                             | scripts, CI pipelines, other programs                                    |
+| [`corej-web/`](corej-web/)     | `corej-web` (the validator's browser UI, nginx) in front of `corej-rest` — `compose.yaml`                     | people validating study data in a browser                                |
+|                                | `corej-web` alone, its API on another host over HTTPS — `compose.remote-rest.yaml`                            | a UI host apart from the validation host                                 |
+| [`rule-editor/`](rule-editor/) | `corej-rule-editor-web` (browser UI, nginx) in front of `corej-rule-editor-rest` — `compose.yaml`             | people writing and testing coreJ rules against a git repository of rules |
+|                                | `corej-rule-editor-web` alone, its REST app on another host over HTTPS — `compose.remote-rest.yaml`           | a UI host apart from the REST host                                       |
+|                                | `corej-rule-editor-web` alone, the browser calling the REST app at its own name — `compose.split-origin.yaml` | an API under its own hostname (its own TLS, WAF or scaling)              |
 
 There is no all-in-one stack: the validator and the rule editor are two products, each behind its
 own port. The command-line validator has no image; it ships as a release archive.
@@ -101,6 +102,10 @@ included; no path — not even a trailing `/`, which would make nginx replace th
 The REST images speak plain HTTP, so the REST host needs a TLS-terminating proxy of its own, and
 nginx verifies its certificate (`API_UPSTREAM_CA_FILE`; a private CA's certificate goes into the
 folder's `ca/`). The folders' READMEs walk through both hosts.
+
+`rule-editor/compose.split-origin.yaml` goes one step further: the browser calls the REST app
+**directly** at its own name (`API_BASE_URL`, a sibling subdomain of the SPA's), and the REST app
+lists the SPA's origin in its CORS allow-list ([`rule-editor/README.md`](rule-editor/README.md)).
 
 ⚑ **Renamed:** the web images up to `corej-web` v0.1.3 and `corej-rule-editor-web` v0.1.0 read
 `API_UPSTREAM=host:port`; later images refuse that variable at start-up, naming
