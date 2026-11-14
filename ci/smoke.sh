@@ -306,17 +306,18 @@ corej_split() {
     fi
 }
 
-# A JSON POST of a check request naming no rule package, with Origin <origin>: CORS must pass
-# (anything but 403 "Invalid CORS request"); the service's own 400 is the expected answer.
+# A JSON POST of a check request naming no rule package, with Origin <origin>: CORS must pass and
+# the service must answer its own deterministic 400 ("'rulesPackages' is required") - anything
+# else (the CORS 403, a 502 from a proxy, a 500) fails (RV-O13-M-A L5).
 corej_json_post() { # <label> <base> <session> <origin> [curl args...]
     local label=$1 base=$2 session=$3 origin=$4 code
     shift 4
     code=$(req "$@" -X POST -H "Origin: $origin" -H 'Content-Type: application/json' \
         --data '{"rulesPackages":[]}' "$base/api/sessions/$session/checks")
-    if [ "$code" = 403 ] && grep -q "$CORS_REFUSAL" "$WORK/body"; then
-        fail "$label: the JSON POST with Origin $origin answered 403 $CORS_REFUSAL"
+    if [ "$code" = 400 ] && grep -q "rulesPackages" "$WORK/body"; then
+        pass "$label: the JSON POST with Origin $origin passed CORS (the service's own 400)"
     else
-        pass "$label: the JSON POST with Origin $origin passed CORS ($code)"
+        fail "$label: the JSON POST with Origin $origin answered $code, not the service's 400: $(head -c 300 "$WORK/body")"
     fi
 }
 

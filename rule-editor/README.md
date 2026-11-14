@@ -200,5 +200,7 @@ and TLS proxy A in front of its port.
   nginx as a fallback (SNI and `Host` are the API's name, as above). Whether B passes the web
   host's `X-Forwarded-Host` on or overwrites it, the REST app accepts the request — same-origin
   in the first case, the allowed SPA origin in the second.
-- The container refuses to start on a malformed `API_BASE_URL`, or on an `API_UPSTREAM_URL` that is
-  not `https://` while `API_BASE_URL` is set (`cumba api base: …` in its log).
+- The container refuses to start on a malformed `API_BASE_URL`, or, while `API_BASE_URL` is set,
+  on an `API_UPSTREAM_URL` that is the image's default or not `https://` — plain `http://` only
+  beside a plain-http `localhost` `API_BASE_URL`, the local split test (`cumba api base: …` in its
+  log).

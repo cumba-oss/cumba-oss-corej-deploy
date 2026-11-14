@@ -85,8 +85,10 @@ name its certificate carries), with two differences:
   REST host's `.env` (exact: scheme, host and port; several comma-separated; never `*`;
   [`../corej-rest/compose.yaml`](../corej-rest/compose.yaml) passes it on). corej-rest then answers
   that origin's preflights and requests on `/api/**` — GET, POST, PATCH, DELETE — without
-  credentials. ⚠ The `/api` fallback below needs this entry too: corej-rest trusts no forwarded
-  header, so a fallback request carrying the SPA's `Origin` is cross-origin to it.
+  credentials. ⚠ Every browser origin that reaches corej-rest through B must be listed:
+  corej-rest trusts no forwarded header, so behind B each one is cross-origin to it. That is the
+  `/api` fallback below (it carries the SPA's `Origin`, listed above) and, if Swagger UI is used,
+  the API's own public origin: `COREJ_CORS_ALLOWEDORIGINS=https://corej.example.com,https://corej-api.example.com`.
 
 ### On the web host
 
@@ -105,7 +107,9 @@ and TLS proxy A in front of its port.
   page's CSP `connect-src` at every start: change it and restart, nothing else.
 - `API_UPSTREAM_URL` is **required**: `/api` on the SPA's own origin keeps working through this
   nginx as a fallback (SNI and `Host` are the API's name, as above).
-- The container refuses to start on a malformed `API_BASE_URL`, or on an `API_UPSTREAM_URL` that is
-  not `https://` while `API_BASE_URL` is set (`cumba api base: …` in its log).
+- The container refuses to start on a malformed `API_BASE_URL`, or, while `API_BASE_URL` is set,
+  on an `API_UPSTREAM_URL` that is the image's default or not `https://` — plain `http://` only
+  beside a plain-http `localhost` `API_BASE_URL`, the local split test (`cumba api base: …` in its
+  log).
 - ⚠ The CI smoke of this shape (`ci/smoke.sh corej-web-split`) is expected red, by name, until the
   first `p300/corej-rest` image is published, like the other corej stacks.
