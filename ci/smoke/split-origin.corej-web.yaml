@@ -1,0 +1,12 @@
+# CI only (ci/smoke.sh, case corej-web-split): merged after corej-web/compose.split-origin.yaml and
+# remote-rest.corej-web.yaml (corej-rest behind the Host-routing TLS proxy B, on a network of its
+# own - the web container's network has no corej-rest service). Adds what the split shape needs on
+# the REST side: the SPA's origin in the CORS allow-list, and B published on the host's loopback,
+# because the browser (curl here) now calls the API directly.
+services:
+  corej-rest:
+    environment:
+      COREJ_CORS_ALLOWEDORIGINS: ${SMOKE_SPA_ORIGIN:?}
+  api-proxy:
+    ports:
+      - "127.0.0.1:8443:8443"

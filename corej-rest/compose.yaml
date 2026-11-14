@@ -38,6 +38,9 @@ services:
       SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE: "${COREJ_MAX_UPLOAD:-512MB}"
       # Seeding from the live CDISC Library only; no validation run reads it.
       CDISC_API_KEY: "${CDISC_API_KEY:-}"
+      # The split shape (../corej-web/README.md, "The API under its own name"): the SPA's origin,
+      # exactly (several: comma-separated). Empty - the default - registers no CORS at all.
+      COREJ_CORS_ALLOWEDORIGINS: "${COREJ_CORS_ALLOWEDORIGINS:-}"
       # Extra JVM options, e.g. -Xmx2g.
       JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:-}"
     volumes:

@@ -1,0 +1,42 @@
+# corej-web's SPA alone, the browser calling corej-rest DIRECTLY at the API's own name (README.md
+# here, "The API under its own name" - read it: corej-rest lists the SPA's origin in its CORS
+# allow-list, COREJ_CORS_ALLOWEDORIGINS; it carries no cookie, so no credentials are involved).
+#
+#   cp .env.example .env        # set COREJ_WEB_TAG, API_BASE_URL and API_UPSTREAM_URL
+#   docker compose -f compose.split-origin.yaml up -d
+#
+# API_BASE_URL=https://<API dns-name>[:<port>]: corej-rest's ORIGIN as the browser reaches it (e.g.
+# SPA https://corej.example.com, API https://corej-api.example.com). The container writes it into
+# the SPA's config.js and the page's CSP connect-src at every start; a path, a query or plain http
+# (but for localhost) stops it.
+# API_UPSTREAM_URL=https://<API dns-name>[:<port>]: REQUIRED here too - /api on the SPA's origin
+# stays a working fallback through this nginx (as in compose.remote-rest.yaml: SNI and Host are the
+# API's name, the certificate is verified against API_UPSTREAM_CA_FILE). The image's default names
+# a compose service this stack has not got, so the container refuses to start without an https
+# value. ⚠ The fallback needs the SPA's origin in corej-rest's allow-list as well: corej-rest
+# trusts no forwarded header, so a fallback request carrying the SPA's Origin is cross-origin to it.
+
+name: corej-web-split
+
+services:
+  corej-web:
+    image: ${COREJ_REGISTRY:-docker.io}/p300/corej-web:${COREJ_WEB_TAG:?set COREJ_WEB_TAG in .env (cp .env.example .env)}
+    environment:
+      API_BASE_URL: ${API_BASE_URL:?set API_BASE_URL=https://<API dns-name>[:<port>] in .env}
+      API_UPSTREAM_URL: ${API_UPSTREAM_URL:?set API_UPSTREAM_URL=https://<API dns-name>[:<port>] in .env}
+      API_UPSTREAM_CA_FILE: ${API_UPSTREAM_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}
+      BRAND: ${BRAND:-neutral}
+    volumes:
+      - ${API_UPSTREAM_CA_DIR:-./ca}:/etc/cumba/upstream-ca:ro
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    networks:
+      - web
+    restart: unless-stopped
+
+networks:
+  web:
+    ipam:
+      config:
+        # Pinned as in compose.remote-rest.yaml. It must not overlap a network of the REST host.
+        - subnet: ${WEB_SUBNET:-172.28.42.0/24}

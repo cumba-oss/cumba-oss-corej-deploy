@@ -60,3 +60,52 @@ docker compose -f compose.remote-rest.yaml up -d
 - The container refuses to start on a malformed `API_UPSTREAM_URL` (another scheme, a path —
   even a trailing `/` —, a query) or an empty `API_UPSTREAM_CA_FILE`, and names the problem in
   its log (`cumba upstream: …`).
+
+## The API under its own name — `compose.split-origin.yaml`
+
+For a corej-rest that must be served under its own hostname (its own TLS, WAF or scaling): the SPA
+at `https://corej.example.com`, corej-rest at `https://corej-api.example.com`, and the browser calls
+the API **directly**.
+
+```text
+browser C ──https──▶ TLS proxy A ──▶ corej-web    (the SPA, web host)
+          └─https──▶ TLS proxy B ──▶ corej-rest   (the API, REST host)
+```
+
+corej-rest has no cookie and no session, so the two names need not share a site and the browser
+sends no credentials.
+
+### On the REST host
+
+As for `compose.remote-rest.yaml` above (corej-rest on the loopback, B in front of it under a DNS
+name its certificate carries), with two differences:
+
+- **B is public**: browsers reach it, not only the web host.
+- **The SPA's origin is allowed:** `COREJ_CORS_ALLOWEDORIGINS=https://corej.example.com` in the
+  REST host's `.env` (exact: scheme, host and port; several comma-separated; never `*`;
+  [`../corej-rest/compose.yaml`](../corej-rest/compose.yaml) passes it on). corej-rest then answers
+  that origin's preflights and requests on `/api/**` — GET, POST, PATCH, DELETE — without
+  credentials. ⚠ The `/api` fallback below needs this entry too: corej-rest trusts no forwarded
+  header, so a fallback request carrying the SPA's `Origin` is cross-origin to it.
+
+### On the web host
+
+```bash
+cp .env.example .env
+# COREJ_WEB_TAG=…, API_BASE_URL=https://corej-api.example.com
+# and API_UPSTREAM_URL=https://corej-api.example.com (a private CA: as above)
+docker compose -f compose.split-origin.yaml up -d
+```
+
+and TLS proxy A in front of its port.
+
+- `API_BASE_URL` is the API's **origin** as the browser reaches it: `https://host[:port]`, nothing
+  after it (one trailing `/` is dropped; a path or a query stops the container, and so does plain
+  `http://` but for `localhost`). The container writes it into the SPA's `config.js` and the
+  page's CSP `connect-src` at every start: change it and restart, nothing else.
+- `API_UPSTREAM_URL` is **required**: `/api` on the SPA's own origin keeps working through this
+  nginx as a fallback (SNI and `Host` are the API's name, as above).
+- The container refuses to start on a malformed `API_BASE_URL`, or on an `API_UPSTREAM_URL` that is
+  not `https://` while `API_BASE_URL` is set (`cumba api base: …` in its log).
+- ⚠ The CI smoke of this shape (`ci/smoke.sh corej-web-split`) is expected red, by name, until the
+  first `p300/corej-rest` image is published, like the other corej stacks.

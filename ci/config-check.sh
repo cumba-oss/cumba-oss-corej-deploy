@@ -121,10 +121,40 @@ else
     fails=$((fails + 1))
 fi
 
-# six compose files and two rendered corej-rest services in them: a check that finds fewer
+# corej-rest takes the split shape's CORS allow-list from the .env (PLAN-feature-rest-report-surface
+# RS4): empty by default (Spring binds it to an empty list: no CORS at all), passed through when set
+for want in "" https://corej.example.com; do
+    if COREJ_CORS_ALLOWEDORIGINS=$want "${compose[@]}" --project-directory corej-rest \
+        --env-file corej-rest/.env.example -f corej-rest/compose.yaml config --format json \
+        | jq -e --arg w "$want" '.services["corej-rest"].environment.COREJ_CORS_ALLOWEDORIGINS == $w' > /dev/null; then
+        echo "ok   corej-rest/compose.yaml passes COREJ_CORS_ALLOWEDORIGINS=\"$want\" to corej-rest"
+    else
+        echo "FAIL corej-rest/compose.yaml does not pass COREJ_CORS_ALLOWEDORIGINS=\"$want\" to corej-rest"
+        fails=$((fails + 1))
+    fi
+done
+
+# the corej-web-split smoke merge (ci/smoke.sh corej_split) renders, the web container on a network
+# without corej-rest, the allow-list and B's published port in place
+if env SMOKE_API_HOST=corej-api.test WEB_SUBNET=172.28.42.0/24 SMOKE_SPA_ORIGIN=http://localhost:8080 \
+    API_BASE_URL=https://corej-api.test:8443 API_UPSTREAM_URL=https://corej-api.test:8443 \
+    "${compose[@]}" --project-directory corej-web --env-file corej-web/.env.example \
+    -f corej-web/compose.split-origin.yaml -f ci/smoke/remote-rest.corej-web.yaml \
+    -f ci/smoke/split-origin.corej-web.yaml config --format json | jq -e '(.services["corej-web"].environment.API_BASE_URL == "https://corej-api.test:8443")
+        and (.services["corej-web"].networks | has("rest") | not)
+        and (.services["corej-rest"].networks | has("web") | not)
+        and (.services["corej-rest"].environment.COREJ_CORS_ALLOWEDORIGINS == "http://localhost:8080")
+        and ([.services["api-proxy"].ports[] | select(.published == "8443")] | length == 1)' > /dev/null; then
+    echo "ok   smoke corej-web-split: the merge renders as the smoke needs it"
+else
+    echo "FAIL smoke corej-web-split: the merge does not render as the smoke needs it"
+    fails=$((fails + 1))
+fi
+
+# seven compose files and two rendered corej-rest services in them: a check that finds fewer
 # went vacuous
-if [ "$files" -ne 6 ]; then
-    echo "FAIL expected 6 compose files, found $files"
+if [ "$files" -ne 7 ]; then
+    echo "FAIL expected 7 compose files, found $files"
     fails=$((fails + 1))
 fi
 if [ "$CHECKED_REST" -ne 2 ]; then
