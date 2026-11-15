@@ -103,7 +103,7 @@ and TLS proxy A in front of its port.
 
 - `API_BASE_URL` is the API's **origin** as the browser reaches it: `https://host[:port]`, nothing
   after it (one trailing `/` is dropped; a path or a query stops the container, and so does plain
-  `http://` but for `localhost`). The container writes it into the SPA's `config.js` and the
+  `http://` but for `localhost` / `127.0.0.1`). The container writes it into the SPA's `config.js` and the
   page's CSP `connect-src` at every start: change it and restart, nothing else.
 - `API_UPSTREAM_URL` is **required**: `/api` on the SPA's own origin keeps working through this
   nginx as a fallback (SNI and `Host` are the API's name, as above).
