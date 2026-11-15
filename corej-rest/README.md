@@ -23,6 +23,7 @@ Swagger UI: <http://127.0.0.1:8080/swagger-ui.html>. Logs: `docker compose logs 
 | `COREJ_CACHESEED_FROMAPI`       | `false`      | `true` (with `CDISC_API_KEY`): seed from the live CDISC Library, not pickles |
 | `CDISC_API_KEY`                 | empty        | seeding from the live CDISC Library only; no validation run reads it         |
 | `COREJ_CACHESEED_CODETABLESDIR` | empty        | the codetable mapping files, as a path inside the container (below)          |
+| `COREJ_CACHESEED_REFRESH`       | `false`      | `true` (with seeding enabled): re-seed a store that exists already, for one start-up (below) |
 | `COREJ_CORS_ALLOWEDORIGINS`     | empty        | the split shape only: the SPA's exact origin(s), comma-separated (`../corej-web/README.md`) |
 | `COREJ_RUNS_MAXPARALLEL`        | `2`          | runs beyond this wait as `PENDING`                                           |
 | `COREJ_MAX_UPLOAD`              | `512MB`      | the upload cap                                                               |
@@ -52,10 +53,11 @@ an older format is re-seeded at the next start (with seeding enabled); one writt
 build is left alone. The CDISC codetable rules also need the codetable mapping files: put them
 into the data directory (e.g. `./corej-data/codetables`) and set
 `COREJ_CACHESEED_CODETABLESDIR=/app/data/codetables` — only a start-up seed reads the folder
-(`COREJ_CACHESEED_ENABLED=true`), and into a store that exists already only with the service's
-`corej.cache-seed.refresh=true` (this stack does not pass it; start-up WARNs when the folder's files
-differ from those the store was seeded from). The
-service repository's README has the details.
+(`COREJ_CACHESEED_ENABLED=true`). A store that exists already is not seeded again (start-up WARNs
+when the folder's files differ from those the store was seeded from): to add or change the
+codetables, start once with `COREJ_CACHESEED_REFRESH=true` as well, then set it back to `false` —
+while it is `true`, every start re-seeds the whole store, ignoring what it holds. The service
+repository's README has the details.
 
 ## Behind a reverse proxy, or used from a browser UI on another host
 

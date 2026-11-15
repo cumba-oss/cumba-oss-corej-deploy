@@ -134,6 +134,23 @@ for want in "" https://corej.example.com; do
     fi
 done
 
+# both stacks that run corej-rest pass COREJ_CACHESEED_REFRESH from the .env (PACK O FX-T): false by
+# default (an existing store is not re-seeded), passed through when set - the one way to add or change
+# a codetables folder for a store that exists already
+for dir in corej-rest corej-web; do
+    for want in "" true; do
+        expect=${want:-false}
+        if COREJ_CACHESEED_REFRESH=$want "${compose[@]}" --project-directory "$dir" \
+            --env-file "$dir/.env.example" -f "$dir/compose.yaml" config --format json \
+            | jq -e --arg w "$expect" '.services["corej-rest"].environment.COREJ_CACHESEED_REFRESH == $w' > /dev/null; then
+            echo "ok   $dir/compose.yaml passes COREJ_CACHESEED_REFRESH=\"$want\" to corej-rest as $expect"
+        else
+            echo "FAIL $dir/compose.yaml does not pass COREJ_CACHESEED_REFRESH=\"$want\" to corej-rest as $expect"
+            fails=$((fails + 1))
+        fi
+    done
+done
+
 # the corej-web-split smoke merge (ci/smoke.sh corej_split) renders, the web container on a network
 # without corej-rest, the allow-list and B's published port in place
 if env SMOKE_API_HOST=corej-api.test WEB_SUBNET=172.28.42.0/24 SMOKE_SPA_ORIGIN=http://localhost:8080 \

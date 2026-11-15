@@ -33,6 +33,8 @@ services:
       COREJ_CACHESEED_ENABLED: "${COREJ_CACHESEED_ENABLED:-false}"
       COREJ_CACHESEED_FROMAPI: "${COREJ_CACHESEED_FROMAPI:-false}"
       COREJ_CACHESEED_CODETABLESDIR: "${COREJ_CACHESEED_CODETABLESDIR:-}"
+      # true: re-seed the existing store, for one start-up only (../corej-rest/README.md).
+      COREJ_CACHESEED_REFRESH: "${COREJ_CACHESEED_REFRESH:-false}"
       # ⚠ Upload cap: keep EQUAL to the web image's nginx (client_max_body_size 512m) - above it
       # nginx answers 413 first.
       SPRING_SERVLET_MULTIPART_MAXFILESIZE: "${COREJ_MAX_UPLOAD:-512MB}"

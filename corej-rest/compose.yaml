@@ -33,6 +33,10 @@ services:
       COREJ_CACHESEED_FROMAPI: "${COREJ_CACHESEED_FROMAPI:-false}"
       # The folder of CDISC codetable mapping files, read by the start-up seed only (README.md).
       COREJ_CACHESEED_CODETABLESDIR: "${COREJ_CACHESEED_CODETABLESDIR:-}"
+      # true (with COREJ_CACHESEED_ENABLED=true): re-seed a store that exists already, ignoring
+      # what it holds - for ONE start-up, e.g. after adding or changing the codetables folder.
+      # Left on, every start re-seeds in full (README.md).
+      COREJ_CACHESEED_REFRESH: "${COREJ_CACHESEED_REFRESH:-false}"
       # Upload cap. The corej-web stack's nginx is fixed at 512m: raise both together there.
       SPRING_SERVLET_MULTIPART_MAXFILESIZE: "${COREJ_MAX_UPLOAD:-512MB}"
       SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE: "${COREJ_MAX_UPLOAD:-512MB}"
