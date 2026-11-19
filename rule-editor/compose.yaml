@@ -44,7 +44,8 @@ services:
       EDITOR_WORKSPACE_RETENTION_CLEAN: ${EDITOR_WORKSPACE_RETENTION_CLEAN:-P1D}
       # A workspace with unsaved (uncommitted or unpushed) work is deleted after 7 days without
       # use; that work is lost. Push your work to keep it. (This setting is that time; 0 never
-      # deletes unsaved work. A workspace whose user is logged in is never deleted.)
+      # deletes unsaved work. A workspace whose user is logged in is never deleted. After an
+      # upgrade from an image that cloned per login the time counts from the upgrade.)
       EDITOR_WORKSPACE_RETENTION_WITH_WORK: ${EDITOR_WORKSPACE_RETENTION_WITH_WORK:-P7D}
       # The shared object store every reader reads from (workspaces/.store.git): a login fetches
       # when the last fetch is older than MAX_AGE; a user's own Fetch within MIN_FETCH_INTERVAL of

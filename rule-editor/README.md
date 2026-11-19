@@ -80,7 +80,13 @@ All of these settings are **read when the REST app starts**: change `.env`, then
 first fetch of the shared store (with a private repository: the first login after the upgrade),
 the REST app deletes every old per-user clone that is clean and holds only commits that were on
 the forge — the read-only users' clones in full — and logs which workspaces it kept because they
-hold work. Those then fall under `EDITOR_WORKSPACE_RETENTION_WITH_WORK`.
+hold work. Those then fall under `EDITOR_WORKSPACE_RETENTION_WITH_WORK`, **counted from the
+upgrade**: the kept workspaces are marked as used at that moment, and no workspace is deleted for
+its age before this clean-up ran — so no work from before the upgrade goes without those 7 days.
+An installation that had switched the old retention off (`editor.workspace.retention-days: 0`,
+"never delete") keeps that meaning for unsaved work as long as it still sets that key and does not
+set the new one; this stack always passes `EDITOR_WORKSPACE_RETENTION_WITH_WORK` (default `P7D`),
+so set it to `0` here to keep unsaved work for ever.
 
 ## nginx must be trusted — in every shape
 
