@@ -4,7 +4,8 @@
 #
 #   rule-editor-web   nginx serving the SPA and proxying /api, /v3/api-docs and /swagger-ui* to
 #                     rule-editor-rest (API_UPSTREAM_URL, plain HTTP inside the network below);
-#   rule-editor-rest  the API, the per-user git workspaces and the metadata store on volumes.
+#   rule-editor-rest  the API, the shared object store with the authors' git workspaces, and the
+#                     metadata store, on volumes.
 #
 #   cp .env.example .env        # set both tags, then the repository and forge you edit
 #   docker compose up -d        # Podman: podman-compose up -d
@@ -27,6 +28,37 @@ services:
       EDITOR_FORGE_TYPE: ${EDITOR_FORGE_TYPE:-github}
       EDITOR_FORGE_API_URL: ${EDITOR_FORGE_API_URL:-https://api.github.com}
       EDITOR_WORKSPACE_ROOT: /var/lib/rule-editor/workspaces
+      # Storage (README.md, "Storage and retention"). A user who only reads costs no disk; each
+      # AUTHOR's workspace holds the repository's files once. All of these are READ AT STARTUP:
+      # change .env, then `docker compose up -d`.
+      # The most author workspaces kept (0 = no limit). At the cap an author's first save evicts
+      # the least recently used workspace that holds no unsaved work, was idle for
+      # EDITOR_WORKSPACE_EVICT_IDLE and whose user is not logged in; when there is none the save
+      # is refused and the edits stay in the author's browser tab.
+      EDITOR_WORKSPACE_MAX_COUNT: ${EDITOR_WORKSPACE_MAX_COUNT:-50}
+      # The same cap in bytes over all author workspaces (0 = no limit).
+      EDITOR_WORKSPACE_MAX_BYTES: ${EDITOR_WORKSPACE_MAX_BYTES:-0}
+      EDITOR_WORKSPACE_EVICT_IDLE: ${EDITOR_WORKSPACE_EVICT_IDLE:-PT1H}
+      # A workspace WITHOUT unsaved work is deleted after this long without use; it comes back
+      # with the author's next save. 0 keeps such workspaces.
+      EDITOR_WORKSPACE_RETENTION_CLEAN: ${EDITOR_WORKSPACE_RETENTION_CLEAN:-P1D}
+      # A workspace with unsaved (uncommitted or unpushed) work is deleted after 7 days without
+      # use; that work is lost. Push your work to keep it. (This setting is that time; 0 never
+      # deletes unsaved work. A workspace whose user is logged in is never deleted.)
+      EDITOR_WORKSPACE_RETENTION_WITH_WORK: ${EDITOR_WORKSPACE_RETENTION_WITH_WORK:-P7D}
+      # The shared object store every reader reads from (workspaces/.store.git): a login fetches
+      # when the last fetch is older than MAX_AGE; a user's own Fetch within MIN_FETCH_INTERVAL of
+      # the last one is answered from the store as it is.
+      EDITOR_SHARED_STORE_MAX_AGE: ${EDITOR_SHARED_STORE_MAX_AGE:-PT1M}
+      EDITOR_SHARED_STORE_MIN_FETCH_INTERVAL: ${EDITOR_SHARED_STORE_MIN_FETCH_INTERVAL:-PT30S}
+      # Read access is re-checked on the forge with the user's own token: whenever the store
+      # holds newer content, and after REPROBE_INTERVAL. While the forge cannot answer, a session
+      # keeps reading what its last check covered for PROBE_GRACE.
+      EDITOR_SHARED_STORE_REPROBE_INTERVAL: ${EDITOR_SHARED_STORE_REPROBE_INTERVAL:-PT5M}
+      EDITOR_SHARED_STORE_PROBE_GRACE: ${EDITOR_SHARED_STORE_PROBE_GRACE:-PT30M}
+      # The store keeps everything ever fetched, one pack file per fetch that brought something;
+      # the log warns above this many (0 = never).
+      EDITOR_SHARED_STORE_WARN_PACKS: ${EDITOR_SHARED_STORE_WARN_PACKS:-200}
       # The metadata store FILE; the service seeds it itself at start-up, in the background,
       # when the volume holds none (README.md).
       CDISC_METADATA_STORE: /var/lib/rule-editor/metadata-store/metadata-store.zip
@@ -79,6 +111,10 @@ services:
     restart: unless-stopped
 
 volumes:
+  # The shared object store (.store.git) AND the authors' workspaces, which borrow its objects.
+  # ⛔ .store.git is NOT a cache: never delete it, and never run git gc / repack in it, while any
+  # workspace directory exists - either corrupts every workspace. Remove the whole volume, or
+  # nothing.
   workspaces:
   metadata-store:
 

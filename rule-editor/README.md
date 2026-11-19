@@ -32,6 +32,13 @@ a trial opt-out for a throw-away instance only, never with real tokens.
 | `EDITOR_FORGE_TYPE`, `EDITOR_FORGE_API_URL`                                           | `github`, `https://api.github.com`                           | the forge hosting it (`gitea` with its `…/api/v1` too)                                                |
 | `EDITOR_STORE_SEED_TYPE`                                                              | `GITHUB_PKL`                                                 | how the metadata store is seeded on the first start (`API`, `NONE`)                                   |
 | `EDITOR_STORE_SEED_PKL_TAG`, `EDITOR_STORE_SEED_API_KEY`                              | `v0.17.1`, empty                                             | the pickle tag; the CDISC Library API key for `API`                                                   |
+| `EDITOR_WORKSPACE_MAX_COUNT`, `EDITOR_WORKSPACE_MAX_BYTES`                            | `50`, `0` (no byte limit)                                    | the cap on author workspaces — "Storage and retention" below                                          |
+| `EDITOR_WORKSPACE_EVICT_IDLE`                                                         | `PT1H`                                                       | a workspace used within this time is never evicted for another author                                 |
+| `EDITOR_WORKSPACE_RETENTION_CLEAN`                                                    | `P1D`                                                        | a workspace without unsaved work is deleted after this long without use                               |
+| `EDITOR_WORKSPACE_RETENTION_WITH_WORK`                                                | `P7D`                                                        | ⚠ a workspace WITH unsaved work is deleted after this long without use; the work is lost              |
+| `EDITOR_SHARED_STORE_MAX_AGE`, `EDITOR_SHARED_STORE_MIN_FETCH_INTERVAL`               | `PT1M`, `PT30S`                                              | how fresh a login wants the shared store; a second fetch within the interval is not sent              |
+| `EDITOR_SHARED_STORE_REPROBE_INTERVAL`, `EDITOR_SHARED_STORE_PROBE_GRACE`             | `PT5M`, `PT30M`                                              | how often read access is re-checked on the forge; how long a forge outage is bridged                  |
+| `EDITOR_SHARED_STORE_WARN_PACKS`                                                      | `200`                                                        | the log warns when the shared store holds more pack files                                             |
 | `JAVA_OPTS`, `EDITOR_RUN_MAX_HEAP`, `EDITOR_RUN_MAX_CONCURRENT`, `EDITOR_RUN_TIMEOUT` | `-Xmx1g`, `1g`, `2`, `PT60S`                                 | memory: the API JVM, and each run's own child JVM                                                     |
 | `COOKIE_SECURE`                                                                       | `true`                                                       | see the warning above                                                                                 |
 | `EDITOR_SUBNET`, `EDITOR_TRUSTED_PROXIES`                                             | `172.28.40.0/24`; the trust list defaults to `EDITOR_SUBNET` | the compose network and the trust list — a set trust list must name the subnet                        |
@@ -39,6 +46,41 @@ a trial opt-out for a throw-away instance only, never with real tokens.
 
 The metadata store (CDISC Library content for analysis, completion and runs) is seeded by the
 REST app itself on the first start, in the background; the editor works meanwhile and says so.
+
+## Storage and retention
+
+Everything the REST app keeps per repository lives on the `workspaces` volume:
+
+- **`.store.git` — the shared object store.** One bare repository with every branch and tag,
+  fetched with the token of whoever asks (none for a public repository; no token is stored). **A
+  user who only reads — whatever their rights — costs no disk**: they read branches and tags
+  straight out of it. A login creates nothing.
+- **`<forge user id>/` — an author's workspace**, made by the author's first save. It holds the
+  repository's files once and borrows the history from `.store.git`.
+- ⛔ **`.store.git` is not a cache.** Never delete it, and never run `git gc` / `git repack` in it,
+  while any workspace directory exists: the workspaces borrow its objects, and either corrupts
+  every one of them. To start over, remove the whole `workspaces` volume. It only grows (it keeps
+  everything ever fetched); the log reports its size at every retention sweep and warns above
+  `EDITOR_SHARED_STORE_WARN_PACKS` pack files.
+- **The cap** — at most `EDITOR_WORKSPACE_MAX_COUNT` author workspaces (default 50). At the cap an
+  author's first save evicts the least recently used workspace that holds no unsaved work, was
+  idle for `EDITOR_WORKSPACE_EVICT_IDLE` and whose user is not logged in; when there is none, the
+  save is refused and the edits stay in the author's browser tab until there is room.
+- **Retention** — a workspace without unsaved work is deleted after
+  `EDITOR_WORKSPACE_RETENTION_CLEAN` (1 day) without use and comes back with the next save.
+  **A workspace with unsaved (uncommitted or unpushed) work is deleted after 7 days without use;
+  that work is lost. Push your work to keep it.** (`EDITOR_WORKSPACE_RETENTION_WITH_WORK`; there
+  is no backup. `0` never deletes unsaved work.) The author is told at the next login which
+  branches and how many files were lost. A workspace whose user is logged in is never deleted.
+
+All of these settings are **read when the REST app starts**: change `.env`, then
+`docker compose up -d`.
+
+**Upgrading from an image that cloned the repository for every login:** once, right after the
+first fetch of the shared store (with a private repository: the first login after the upgrade),
+the REST app deletes every old per-user clone that is clean and holds only commits that were on
+the forge — the read-only users' clones in full — and logs which workspaces it kept because they
+hold work. Those then fall under `EDITOR_WORKSPACE_RETENTION_WITH_WORK`.
 
 ## nginx must be trusted — in every shape
 
