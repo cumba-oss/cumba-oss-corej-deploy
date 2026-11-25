@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container:
-      image: ${{ vars.DOCKER_REGISTRY_HOSTNAME }}/maven-with-nodejs:3.10-eclipse-temurin-25
+      image: ${{ vars.DOCKER_REGISTRY_HOSTNAME }}/cumba-ci:mvn3.10-jdk25
     defaults:
       run:
         shell: bash
