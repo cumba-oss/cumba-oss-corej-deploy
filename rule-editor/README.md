@@ -55,7 +55,10 @@ REST app itself on the first start, in the background; the editor works meanwhil
 holds its forge token in memory and re-checks read access on the forge); `0` means no limit, and only logged-in sessions count (anonymous reads never do). A read-only login
 beyond its cap is refused (`503 SESSIONS_FULL`); an edit login at its cap ends the least recently
 used edit session idle for `EDITOR_LIMITS_EVICT_IDLE_SESSION`, else is refused too; a user beyond
-`EDITOR_LIMITS_MAX_SESSIONS_PER_USER` loses their own least recently used other session. A user
+`EDITOR_LIMITS_MAX_SESSIONS_PER_USER` loses their own least recently used other session. Whenever
+`EDITOR_LIMITS_MAX_EDIT_SESSIONS` is set, set `EDITOR_LIMITS_MAX_SESSIONS_PER_USER` too: without it
+one author's extra logins (several browsers or devices) fill the edit cap and end other authors'
+idle sessions. A user
 whose session was ended is asked for the token again and keeps the unsaved edits in the browser
 tab. Set `EDITOR_LIMITS_READ_ONLY_SESSION_TIMEOUT` (e.g. `30m`) so abandoned read-only sessions
 free their slot sooner than the 8 h session timeout. ⚠ Ending an author's last session counts as
