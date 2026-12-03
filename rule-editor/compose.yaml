@@ -72,6 +72,15 @@ services:
       EDITOR_RUN_MAX_HEAP: ${EDITOR_RUN_MAX_HEAP:-1g}
       EDITOR_RUN_MAX_CONCURRENT: ${EDITOR_RUN_MAX_CONCURRENT:-2}
       EDITOR_RUN_TIMEOUT: ${EDITOR_RUN_TIMEOUT:-PT60S}
+      # Concurrent logged-in sessions (README.md, "Session limits"); 0 = no limit. A read-only
+      # login beyond its cap is refused; an edit login at its cap ends the least recently used
+      # edit session idle for EDITOR_LIMITS_EVICT_IDLE_SESSION, else is refused too. A read-only
+      # session's idle lifetime: 0 = the session timeout (8 h).
+      EDITOR_LIMITS_MAX_EDIT_SESSIONS: ${EDITOR_LIMITS_MAX_EDIT_SESSIONS:-0}
+      EDITOR_LIMITS_MAX_READ_ONLY_SESSIONS: ${EDITOR_LIMITS_MAX_READ_ONLY_SESSIONS:-0}
+      EDITOR_LIMITS_MAX_SESSIONS_PER_USER: ${EDITOR_LIMITS_MAX_SESSIONS_PER_USER:-0}
+      EDITOR_LIMITS_READ_ONLY_SESSION_TIMEOUT: ${EDITOR_LIMITS_READ_ONLY_SESSION_TIMEOUT:-0}
+      EDITOR_LIMITS_EVICT_IDLE_SESSION: ${EDITOR_LIMITS_EVICT_IDLE_SESSION:-15m}
       SERVER_SERVLET_SESSION_COOKIE_SECURE: ${COOKIE_SECURE:-true}
       # The proxies whose X-Forwarded-For (per-client limits) and X-Forwarded-Proto / -Host /
       # -Port (the browser's origin, which the CORS check compares) are believed: exactly the

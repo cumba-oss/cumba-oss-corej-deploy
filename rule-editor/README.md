@@ -40,12 +40,26 @@ a trial opt-out for a throw-away instance only, never with real tokens.
 | `EDITOR_SHARED_STORE_REPROBE_INTERVAL`, `EDITOR_SHARED_STORE_PROBE_GRACE`             | `PT5M`, `PT30M`                                              | how often read access is re-checked on the forge; how long a forge outage is bridged                  |
 | `EDITOR_SHARED_STORE_WARN_PACKS`                                                      | `200`                                                        | the log warns when the shared store holds more pack files                                             |
 | `JAVA_OPTS`, `EDITOR_RUN_MAX_HEAP`, `EDITOR_RUN_MAX_CONCURRENT`, `EDITOR_RUN_TIMEOUT` | `-Xmx1g`, `1g`, `2`, `PT60S`                                 | memory: the API JVM, and each run's own child JVM                                                     |
+| `EDITOR_LIMITS_MAX_EDIT_SESSIONS`, `EDITOR_LIMITS_MAX_READ_ONLY_SESSIONS`             | `0`, `0` (no limit)                                          | concurrent logged-in sessions per mode — "Session limits" below                                       |
+| `EDITOR_LIMITS_MAX_SESSIONS_PER_USER`                                                 | `0` (no limit)                                               | logged-in sessions one user may hold, both modes together                                             |
+| `EDITOR_LIMITS_READ_ONLY_SESSION_TIMEOUT`                                             | `0` (the session timeout, 8 h)                               | how long an idle read-only session lives                                                              |
+| `EDITOR_LIMITS_EVICT_IDLE_SESSION`                                                    | `15m`                                                        | an edit session idle this long may be ended for a new edit login at the cap                           |
 | `COOKIE_SECURE`                                                                       | `true`                                                       | see the warning above                                                                                 |
 | `EDITOR_SUBNET`, `EDITOR_TRUSTED_PROXIES`                                             | `172.28.40.0/24`; the trust list defaults to `EDITOR_SUBNET` | the compose network and the trust list — a set trust list must name the subnet                        |
 | `EDITOR_CORS_ALLOWEDORIGINS`                                                          | empty (no cross-origin request answered)                     | the split shape only: the SPA's exact origin(s), comma-separated ("The API under its own name" below) |
 
 The metadata store (CDISC Library content for analysis, completion and runs) is seeded by the
 REST app itself on the first start, in the background; the editor works meanwhile and says so.
+
+**Session limits** — the caps bound how many logged-in sessions the REST app serves at once (each
+holds its forge token in memory and re-checks read access on the forge); `0` means no limit, and only logged-in sessions count (anonymous reads never do). A read-only login
+beyond its cap is refused (`503 SESSIONS_FULL`); an edit login at its cap ends the least recently
+used edit session idle for `EDITOR_LIMITS_EVICT_IDLE_SESSION`, else is refused too; a user beyond
+`EDITOR_LIMITS_MAX_SESSIONS_PER_USER` loses their own least recently used other session. A user
+whose session was ended is asked for the token again and keeps the unsaved edits in the browser
+tab. Set `EDITOR_LIMITS_READ_ONLY_SESSION_TIMEOUT` (e.g. `30m`) so abandoned read-only sessions
+free their slot sooner than the 8 h session timeout. ⚠ Ending an author's last session counts as
+logging out: the workspace then falls under "Storage and retention" as after a timeout.
 
 ## Storage and retention
 
