@@ -49,8 +49,12 @@ a trial opt-out for a throw-away instance only, never with real tokens.
 | `EDITOR_SUBNET`, `EDITOR_TRUSTED_PROXIES`                                             | `172.28.40.0/24`; the trust list defaults to `EDITOR_SUBNET` | the compose network and the trust list — a set trust list must name the subnet                        |
 | `EDITOR_CORS_ALLOWEDORIGINS`                                                          | empty (no cross-origin request answered)                     | the split shape only: the SPA's exact origin(s), comma-separated ("The API under its own name" below) |
 
-**Anonymous read** (`EDITOR_ANONYMOUS_ENABLED=true`) is served by the REST API only: the web app
-(0.2.0) does not offer it yet and still opens on the login page.
+**Anonymous read** (`EDITOR_ANONYMOUS_ENABLED=true`, a public repository only): visitors without a login open the
+editor read-only on the default branch — browse, search, run a rule against a scenario, export packages — and log in
+from there to save (what they edited is kept). Per-client limits apply to anonymous searches, runs and exports. A
+probe that gets no answer from the forge keeps the mode; a repository that turns private switches it off, and it
+comes back when the repository is public again. ⚠ From the next rule editor release (REST and web); the 0.2.0 images
+serve anonymous read in the REST API only, and the 0.2.0 web app still opens on the login page.
 
 The metadata store (CDISC Library content for analysis, completion and runs) is seeded by the
 REST app itself on the first start, in the background; the editor works meanwhile and says so.
