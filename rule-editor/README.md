@@ -53,8 +53,8 @@ a trial opt-out for a throw-away instance only, never with real tokens.
 editor read-only on the default branch — browse, search, run a rule against a scenario, export packages — and log in
 from there to save (what they edited is kept). Per-client limits apply to anonymous searches, runs and exports. A
 probe that gets no answer from the forge keeps the mode; a repository that turns private switches it off, and it
-comes back when the repository is public again. ⚠ From the next rule editor release (REST and web); the 0.2.0 images
-serve anonymous read in the REST API only, and the 0.2.0 web app still opens on the login page.
+comes back when the repository is public again. Since rule editor
+0.3.0 (REST and web); with older images the web app opens on the login page.
 
 The metadata store (CDISC Library content for analysis, completion and runs) is seeded by the
 REST app itself on the first start, in the background; the editor works meanwhile and says so.
