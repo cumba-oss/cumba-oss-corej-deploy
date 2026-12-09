@@ -27,6 +27,9 @@ services:
       EDITOR_REPOSITORY_URL: ${EDITOR_REPOSITORY_URL:-https://github.com/cumba-oss/cumba-oss-corej-rules.git}
       EDITOR_FORGE_TYPE: ${EDITOR_FORGE_TYPE:-github}
       EDITOR_FORGE_API_URL: ${EDITOR_FORGE_API_URL:-https://api.github.com}
+      # Anonymous read (opt-in, a PUBLIC repository only): the default branch is served read-only
+      # to visitors without a login; it switches itself off when the repository stops being public.
+      EDITOR_ANONYMOUS_ENABLED: ${EDITOR_ANONYMOUS_ENABLED:-false}
       EDITOR_WORKSPACE_ROOT: /var/lib/rule-editor/workspaces
       # Storage (README.md, "Storage and retention"). A user who only reads costs no disk; each
       # AUTHOR's workspace holds the repository's files once. All of these are READ AT STARTUP:
