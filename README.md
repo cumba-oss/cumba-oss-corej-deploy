@@ -41,9 +41,8 @@ naming the missing tag.
 
 - The `.env.example` files pin tags known to work together. This repository is tagged with each
   coreJ release, so a checkout of a tag pins the images of that release.
-- Until the first release images are on Docker Hub, the pins are `sha-<7>` tags (one commit of a
-  service's main branch), set by the post-pack pin (the `.env.example` files read
-  `set-by-the-post-pack-pin` until then); after it, release tags `X.Y.Z`.
+- The pins are release tags `X.Y.Z`: corej-rest 0.5.0 and corej-web 0.2.0; the rule editor's
+  service and web app 0.2.0.
 - The tags of an image: `X.Y.Z` per release, `X.Y.Z-SNAPSHOT` (moves with main) and `sha-<7>`
   (immutable) per push to main — see each service repository's README, § Container image.
 

@@ -47,17 +47,10 @@ jobs:
           - case: rule-editor-local
           - case: rule-editor-remote
           - case: rule-editor-split
-          # ⚠ EXPECTED RED, by name: docker.io/p300/corej-rest has no image yet
-          # (oss-release-checklist §6, the "Both corej-rest images exist" and "Tag images" boxes).
-          # Drop the four marks in the commit that pins the first corej-rest tag.
           - case: corej-web-tls
-            expected-red: true
           - case: corej-web-remote
-            expected-red: true
           - case: corej-web-split
-            expected-red: true
           - case: corej-rest
-            expected-red: true
     continue-on-error: ${{ matrix.expected-red == true }}
     name: smoke (${{ matrix.case }}${{ matrix.expected-red && ', expected red' || '' }})
     steps:
