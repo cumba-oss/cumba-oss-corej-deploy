@@ -51,15 +51,20 @@ naming the missing tag.
 | variable         | default     | meaning                                                                                             |
 | ---------------- | ----------- | --------------------------------------------------------------------------------------------------- |
 | `COREJ_REGISTRY` | `docker.io` | the registry every image is pulled from — a private mirror registry works too, after `docker login` |
-| `WEB_PORT`       | `8080`      | the published nginx port, on `127.0.0.1` only (`corej-rest/`: `COREJ_HTTP_PORT`)                    |
+| `WEB_PORT`       | `8080`      | the published nginx port, on `BIND_ADDRESS` (`corej-rest/`: `COREJ_HTTP_PORT`)                      |
+| `BIND_ADDRESS`   | `127.0.0.1` | the address the port is published on; `0.0.0.0` for a proxy on another machine (below)              |
 | `BRAND`          | `neutral`   | the look of a browser UI (`p300` ships too; your own brand is mounted, see the web repos' docs)     |
 
 A private mirror registry also needs the matching tags of its images.
 
 ## TLS and a reverse proxy
 
-Every stack publishes plain HTTP on the **loopback only** (`127.0.0.1`). To serve other machines,
-put a TLS-terminating reverse proxy on the host in front of that port. The proxy must:
+Every stack publishes plain HTTP on the **loopback only** (`127.0.0.1`) by default. To serve other machines,
+put a TLS-terminating reverse proxy in front of that port — on the host, or on another machine with
+`BIND_ADDRESS=0.0.0.0` (or the host's address on the proxy's network) in `.env`. ⚠ The port is then plain HTTP on
+the network: let only the proxy reach it (a firewall rule), and in `rule-editor/` add the proxy's address to
+`EDITOR_TRUSTED_PROXIES` (next to the subnet), or every client is keyed as the proxy — one shared login and
+anonymous rate-limit bucket. An IPv6 address needs brackets (`[::]`). The proxy must:
 
 - **overwrite** `X-Forwarded-Proto` with its own scheme (`https`) and append the client to
   `X-Forwarded-For`;

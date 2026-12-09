@@ -18,7 +18,8 @@ Open <http://127.0.0.1:8080/>. The service's data and its metadata store are des
 | ------------------------------------ | ------------------------------------ | ------------------------------------------------------------ |
 | `COREJ_REST_TAG`, `COREJ_WEB_TAG`    | — (required)                         | the two image tags (`compose.remote-rest.yaml`: the web one) |
 | `COREJ_REGISTRY`                     | `docker.io`                          | the registry                                                 |
-| `WEB_PORT`                           | `8080`                               | the published nginx port, on `127.0.0.1` only                |
+| `WEB_PORT`                           | `8080`                               | the published nginx port, on `BIND_ADDRESS`                  |
+| `BIND_ADDRESS`                       | `127.0.0.1`                          | the address the port is published on (`../README.md`)        |
 | `BRAND`                              | `neutral`                            | the look (`p300` ships too)                                  |
 | `COREJ_DATA`, `COREJ_CACHESEED_*`, … | see `../corej-rest/`                 | the validation service (`compose.yaml` only)                 |
 | `API_UPSTREAM_URL`                   | — (required by the remote variant)   | `https://<dns-name>[:<port>]` of the REST host's TLS proxy   |

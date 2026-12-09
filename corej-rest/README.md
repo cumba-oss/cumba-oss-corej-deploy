@@ -17,7 +17,8 @@ Swagger UI: <http://127.0.0.1:8080/swagger-ui.html>. Logs: `docker compose logs 
 | ------------------------------- | ------------ | ---------------------------------------------------------------------------- |
 | `COREJ_REST_TAG`                | — (required) | the image tag                                                                |
 | `COREJ_REGISTRY`                | `docker.io`  | the registry                                                                 |
-| `COREJ_HTTP_PORT`               | `8080`       | the published port, on `127.0.0.1` only                                      |
+| `COREJ_HTTP_PORT`               | `8080`       | the published port, on `BIND_ADDRESS`                                        |
+| `BIND_ADDRESS`                  | `127.0.0.1`  | the address the port is published on (`../README.md`)                        |
 | `COREJ_DATA`                    | `corej-data` | the data directory: a named volume, or `./corej-data` for a host directory   |
 | `COREJ_CACHESEED_ENABLED`       | `false`      | `true`: seed the metadata store once at start-up                             |
 | `COREJ_CACHESEED_FROMAPI`       | `false`      | `true` (with `CDISC_API_KEY`): seed from the live CDISC Library, not pickles |

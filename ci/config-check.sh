@@ -20,6 +20,32 @@ notags=$(mktemp)
 rendered=$(mktemp)
 trap 'rm -f "$notags" "$rendered"' EXIT
 
+# every published port binds where BIND_ADDRESS says: the loopback by default (the .env.example
+# leaves it unset), and a set BIND_ADDRESS reaches every port - a hard-coded address or a port
+# that ignores the variable fails both ways
+check_bind() { # <label> <compose args...>
+    local label=$1 n ok
+    shift
+    "${compose[@]}" "$@" config --format json > "$rendered" || { echo "FAIL $label: config"; fails=$((fails + 1)); return; }
+    n=$(jq '[.services[] | (.ports // [])[] | select(.published != null)] | length' "$rendered")
+    ok=$(jq '[.services[] | (.ports // [])[] | select(.published != null) | select(.host_ip == "127.0.0.1")] | length' "$rendered")
+    if [ "$n" -eq 0 ] || [ "$ok" != "$n" ]; then
+        echo "FAIL $label: $ok of $n published port(s) on 127.0.0.1 by default"
+        fails=$((fails + 1))
+        return
+    fi
+    BIND_ADDRESS=0.0.0.0 "${compose[@]}" "$@" config --format json > "$rendered" || { echo "FAIL $label: config with BIND_ADDRESS"; fails=$((fails + 1)); return; }
+    ok=$(jq '[.services[] | (.ports // [])[] | select(.published != null) | select(.host_ip == "0.0.0.0")] | length' "$rendered")
+    if [ "$ok" != "$n" ]; then
+        echo "FAIL $label: BIND_ADDRESS=0.0.0.0 reaches $ok of $n published port(s)"
+        fails=$((fails + 1))
+        return
+    fi
+    echo "ok   $label: $n published port(s) on 127.0.0.1, on BIND_ADDRESS when set"
+    CHECKED_PORTS=$((CHECKED_PORTS + n))
+}
+CHECKED_PORTS=0
+
 # every corej-rest service of a rendered config keeps sessions and reports in /app/data
 check_data_dirs() { # <label> <compose args...>
     local label=$1 v n before=$fails
@@ -52,6 +78,7 @@ for dir in corej-rest corej-web rule-editor; do
             fails=$((fails + 1))
         fi
         check_data_dirs "$f" --project-directory "$dir" --env-file "$dir/.env.example" -f "$f"
+        check_bind "$f" --project-directory "$dir" --env-file "$dir/.env.example" -f "$f"
         # control: the .env.example without its tags - the tag guard must stop compose
         grep -v '_TAG=' "$dir/.env.example" > "$notags"
         if out=$("${compose[@]}" --project-directory "$dir" --env-file "$notags" -f "$f" config -q 2>&1); then
@@ -172,6 +199,10 @@ fi
 # went vacuous
 if [ "$files" -ne 7 ]; then
     echo "FAIL expected 7 compose files, found $files"
+    fails=$((fails + 1))
+fi
+if [ "$CHECKED_PORTS" -ne 7 ]; then
+    echo "FAIL expected 7 published ports in the stacks, found $CHECKED_PORTS"
     fails=$((fails + 1))
 fi
 if [ "$CHECKED_REST" -ne 2 ]; then
